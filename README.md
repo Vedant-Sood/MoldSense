@@ -6,6 +6,16 @@ MoldSense combines an ESP32, a Bosch BME688 and a capacitive wall probe with a W
 
 **Status:** research release candidate. Desktop **2.0.0-rc1**, integrated firmware **1.0.0-rc1**, serial protocol **1**. The firmware's 0–100 screening index is unvalidated; it is not a calibrated probability of mold. No validated mold classifier is included.
 
+## Design and authorship
+*Added 15 December 2026.*
+
+MoldSense is my solo project. I built the hardware prototype at home and designed the software. AI coding tools (mainly Claude) wrote the firmware and desktop app code from my specifications; their commits are marked Co-Authored-By. I reviewed, tested and merged the changes. My own programming language is Java.
+
+My design decisions:
+- Combine the BME688 gas sensor with a capacitive wall probe on an ESP32.
+- Record raw readings with reproducible exports so every result can be checked.
+- Keep the 0 to 100 screening index labelled as unvalidated, not a probability of mold.
+
 ## Repository layout
 
 | Path | Purpose |
