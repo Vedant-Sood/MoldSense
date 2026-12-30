@@ -69,11 +69,7 @@ void WallMoisture::ingest(float raw, uint32_t now, const Baseline *baseline) {
   data_.status = WallStatus::Ok;
   if (data_.baselineValid) {
     data_.delta = data_.filtered - baseline->median;
-    float dead = fmaxf(baseline->median * cfg::dryDeadbandFraction,
-                       cfg::noiseSigmaMultiplier * baseline->stddev);
-    float span = baseline->median * cfg::wetSpanFraction;
-    data_.index = 100 * clamp01((cfg::wetDirection * data_.delta - dead) /
-                                fmaxf(cfg::noiseFloor, span - dead));
+    data_.index = wallIndex(data_.filtered, *baseline);
     // Touch cannot positively verify contact/open-circuit; reserve confidence accordingly.
     data_.confidence =
         baseline->confidence * (cfg::wallBackend == cfg::WallBackend::Esp32Touch ? .9f : 1.f);

@@ -8,9 +8,16 @@
 #define WALL_ADC_PIN 34
 #define WALL_TOUCH_PIN 13
 
+// Gas mode. 0 (default) = raw HP-354 ten-step scans, builds from a fresh clone.
+// 1 = Bosch BSEC air quality; needs the separately licensed SDK (tools/setup_bsec.py).
+#ifndef MOLDSENSE_USE_BSEC
+#define MOLDSENSE_USE_BSEC 0
+#endif
+
 #include <stdint.h>
 #include <stddef.h>
 namespace cfg {
+constexpr const char *firmwareVersion = "1.1.0-rc1";
 enum class WallBackend : uint8_t { AnalogVoltage, Esp32Touch };
 constexpr WallBackend wallBackend = WallBackend::Esp32Touch;
 constexpr uint8_t bmeAddress = 0x76, oledAddress = 0x3C;
@@ -19,7 +26,8 @@ constexpr bool debug = true, loggingEnabled = false;
 constexpr uint32_t telemetryDefaultMs = 1000, telemetryMinMs = 1000, telemetryMaxMs = 60000;
 constexpr uint32_t wallSampleMs = 100, analysisMs = 1000, oledRefreshMs = 500;
 constexpr uint32_t detailPageMs = 5000, switchDebounceMs = 60, switchArmMs = 2000;
-constexpr uint32_t retryMs = 10000, bmeStaleMs = 45000, wallStaleMs = 2000;
+constexpr uint32_t retryMs = 10000, bmeStaleMs = 45000, hpStaleMs = 15000,
+                   wallStaleMs = 2000;
 constexpr uint32_t logIntervalMs = 60000, logFlushMs = 300000;
 constexpr size_t logBufferBytes = 3072, logMaxBytes = 256 * 1024;
 constexpr uint32_t bsecSaveRetryMs = 60000;
@@ -60,8 +68,33 @@ struct RiskSettings {
   float maxIntegratedStepSeconds = 5; // Gaps are unknown exposure, never counted as wet/dry.
 };
 constexpr RiskSettings risk{};
+
+// ---------------- Spot scan (default mode) ----------------
+struct SpotSettings {
+  uint32_t durationMs = 60000, sampleMs = 500;
+  uint32_t settleMs = 5000; // Ignored at the start: hand leaves the switch, filter settles.
+  // PROVISIONAL steadiness limits. Fractions are relative to the scan's own median.
+  float minCoverage = .80f;      // Usable comb samples needed.
+  float moveBlockFraction = .05f; // Largest shift between 10 s block medians.
+  float moveSampleFraction = .10f, moveMaxSamples = .10f; // Size and share of brief jumps.
+  float noiseFraction = .03f;     // Sample SD limit once jumps are excluded.
+  // PROVISIONAL damp-reading limits on the relative 0-100 wall index. NOT moisture percent and
+  // NOT calibrated: set them from dry and wetted samples BEFORE the site visits, then leave them.
+  float dampRaised = 25, dampHigh = 60;
+};
+constexpr SpotSettings spot{};
+constexpr uint32_t warmupMs = 30UL * 60 * 1000;
+constexpr uint32_t warmupGapMs = 60000; // A longer sensor outage restarts the warm-up.
+constexpr uint32_t buildingGestureMs = 3000, bootScreenMs = 6000, noticeMs = 5000;
+constexpr uint32_t maxBuilding = 999;
+constexpr size_t storageReserveBytes = 16384; // LittleFS needs free blocks to update safely.
+static_assert(spot.dampRaised > 0 && spot.dampHigh > spot.dampRaised && spot.dampHigh <= 100,
+              "Invalid damp limits");
+static_assert(spot.durationMs > spot.settleMs + 30000 && spot.durationMs / spot.sampleMs <= 512,
+              "Invalid spot schedule");
 // Changing this identity invalidates a baseline when geometry/material/front-end changes.
-constexpr uint32_t wallSetupId = 1;
+// 2 = rebuilt prototype (new comb and case), December 2026.
+constexpr uint32_t wallSetupId = 2;
 static_assert(SWITCH_BASELINE_PIN != SWITCH_MODE_PIN, "Switch pins must differ");
 static_assert(medianWindow % 2 == 1 && baselineCapacity <= 1024,
               "Bounded filter/calibration storage");

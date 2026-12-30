@@ -61,6 +61,9 @@ struct AirReading {
   uint64_t gasSequence = 0, observationId = 0;
   uint8_t heaterIndex = 0;
   bool valid = false, gasValid = false, iaqValid = false;
+  // False in the HP-354 build: IAQ outputs do not exist, and temperature/humidity are the
+  // uncompensated sensor values (identical to the raw fields).
+  bool bsecOutputs = false, compensated = false;
   int bsecStatus = 0, bmeStatus = 0;
 };
 struct Baseline {

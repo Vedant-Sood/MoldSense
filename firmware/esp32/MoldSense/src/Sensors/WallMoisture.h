@@ -1,6 +1,13 @@
 #pragma once
 #include "../Core/Math.h"
 namespace ms {
+// Relative 0-100 response against a dry reference; not a material moisture percentage.
+inline float wallIndex(float filtered, const Baseline &b) {
+  float dead = fmaxf(b.median * cfg::dryDeadbandFraction, cfg::noiseSigmaMultiplier * b.stddev);
+  float span = b.median * cfg::wetSpanFraction;
+  return 100 * clamp01((cfg::wetDirection * (filtered - b.median) - dead) /
+                       fmaxf(cfg::noiseFloor, span - dead));
+}
 class WallMoisture {
 public:
   void begin();
