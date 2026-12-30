@@ -17,7 +17,7 @@ Firmware module paths are relative to the main sketch; desktop modules are under
 
 | Location | Role | Desktop pairing |
 | --- | --- | --- |
-| `firmware/esp32/MoldSense/` | Integrated firmware 1.0.0-rc1 | Default research app, protocol 1 |
+| `firmware/esp32/MoldSense/` | Integrated firmware 1.1.0-rc1 | Default research app, protocol 1 |
 | `firmware/legacy/moldsense_firmware/` | Earlier BSEC/capture firmware with DHT22 verifier | Legacy archives; not protocol-v1 acquisition |
 | `firmware/legacy/moldsensecodev2.0/` | Earlier switch-controlled BSEC/capture variant | Legacy archive workflow |
 | `firmware/legacy/bme688_logger/` | Earlier logger | Its own transfer tools / legacy workflow |

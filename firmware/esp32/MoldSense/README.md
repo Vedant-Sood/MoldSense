@@ -1,8 +1,21 @@
 # MoldSense firmware — integrated research instrument
 
-Version 1.0.0-rc1. **Compiled and software-tested release candidate, not a field-qualified production release.** No hardware was flashed for this implementation. Physical validation and outcome-labelled model validation remain release gates. The displayed Mold Probability Index is an **unvalidated 0–100 screening index**, not a calibrated probability of mold presence, hidden-wall diagnosis, or a health/safety certificate.
+Version 1.1.0-rc1. **Compiled and software-tested release candidate, not a field-qualified production release.** No hardware was flashed for this implementation. Physical validation and outcome-labelled model validation remain release gates. The displayed Mold Probability Index is an **unvalidated 0–100 screening index**, not a calibrated probability of mold presence, hidden-wall diagnosis, or a health/safety certificate.
 
 Start with [scientific model](docs/SCIENCE.md), [validation and release gates](docs/VALIDATION.md), and [protocol](docs/PROTOCOL.md). The companion research desktop source is in `../../../desktop-app`; it retains the earlier Tkinter application under `--legacy`.
+
+## Spot scans in brief (default mode)
+
+1. Switch on. The device warms up for 30 minutes; earlier scans are allowed but marked not warmed up.
+2. On a dry part of this building's wall, slide GPIO25 ON and leave it on for about 65 s: *dry reference*. It lasts until power-off or a change of building.
+3. On the spot to test, slide GPIO26 ON and hold still for 60 s. The result stays on screen until you slide it OFF.
+4. For the next building, power on with **both** switches ON and hold for 3 s, or send `SET_BUILDING n`.
+
+Results are separate: a *damp reading* (0–100, relative to the dry reference, provisional limits), humidity, temperature and whether the gas scan was complete. Each attempt is saved at once to `/ms_scans.csv`. Failed attempts are saved too, without a score. Every started scan uses up a spot number. Movement in the first 5 s is ignored.
+
+The gas sensor runs Bosch's HP-354 ten-step heater scan (10.78 s), identical to `firmware/tools/one_shot_bme_ai_capture`. The BSEC air-quality mode and the 24-hour risk engine remain available: build with `-Bsec`, or send `SET_MODE MONITOR`. Sections below about IAQ, BSEC learning and the combined index describe those options. Before field use, work through the [bench checklist](docs/BENCH_CHECKLIST.md).
+
+A new board's storage is formatted only if every byte of its partition reads 0xFF. Anything else is left alone and reported.
 
 ## Hardware configuration and assumptions
 
@@ -15,7 +28,7 @@ Edit **Config.h** at the top of this project. Default target: classic ESP32 DOIT
 | BME688 | 0x76 | Set to 0x77 for a board wired that way |
 | OLED SSD1306 128×64 | 0x3C | Configure 0x3D if required; 3.3 V-compatible module |
 | Baseline slide switch | GPIO25 | Switch connects pin to GND when ON; internal pull-up |
-| Detail/scan switch | GPIO26 | ON to GND = DETAIL; OFF = SCAN |
+| Scan switch | GPIO26 | OFF to ON starts one spot scan; in MONITOR mode ON = DETAIL |
 | Copper-comb sensing electrode | GPIO13 / T4 | Classic ESP32 touch units; NOT picofarads |
 | Analog front-end (inactive) | GPIO34 / ADC1 | Only conditioned, bounded voltage; not a bare capacitor |
 | All returns | GND | Common reference; verify actual module labels |
@@ -48,7 +61,7 @@ The project uses BSEC3 because the existing workspace contains this compatible l
 
 ## Build and flash
 
-Arduino IDE: open `MoldSense.ino`, select **DOIT ESP32 DEVKIT V1**, install ESP32 core 3.3.10, and install the supplied vendor libraries into the sketchbook's libraries directory. Use the supplied BSEC3 wrapper rather than another similarly named installation.
+Arduino IDE: open `MoldSense.ino`, select **ESP32 Dev Module**, install ESP32 core 3.3.10, and install the supplied vendor libraries into the sketchbook's libraries directory. Use the supplied BSEC3 wrapper rather than another similarly named installation.
 
 Reproducible Arduino CLI build from the repository root:
 
@@ -58,7 +71,7 @@ powershell -NoProfile -File firmware/esp32/MoldSense/tools/build.ps1
 
 On another PC use an installed `arduino-cli`, or `tools/build.ps1 -ArduinoCli <path>`. Arduino recursively compiles `src`; do not move the module directories outside it. The supplied `platformio.ini` is an alternate project configuration, but its different Arduino core has **not** been validated by this run. The Arduino build is the verified release path.
 
-**Before a future upload:** verify board variant, port, wiring, flash size and partition map; back up the existing full flash and all files to `old_data`, check sizes and SHA-256, and retain a rollback image. Existing BSEC2/3 and capture files are never migration inputs automatically. Select upload only when ready; no erase/format/upload command is part of the build script. A manual Arduino CLI upload after that gate is `arduino-cli upload --fqbn esp32:esp32:esp32doit-devkit-v1 --port COMx --input-dir firmware/esp32/MoldSense/build firmware/esp32/MoldSense`. Replace COMx with the verified device. Do not upload to an ESP32-S3 using this binary.
+**Before a future upload:** verify board variant, port, wiring, flash size and partition map; back up the existing full flash and all files to `old_data`, check sizes and SHA-256, and retain a rollback image. Existing BSEC2/3 and capture files are never migration inputs automatically. Select upload only when ready; no erase/format/upload command is part of the build script. A manual Arduino CLI upload after that gate is `arduino-cli upload --fqbn esp32:esp32:esp32 --port COMx --input-dir firmware/esp32/MoldSense/build firmware/esp32/MoldSense`. Replace COMx with the verified device. Do not upload to an ESP32-S3 using this binary.
 
 ## Operating and calibrating
 
@@ -79,7 +92,7 @@ BSEC fingerprint includes configuration bytes, library version, physical BME uni
 
 BME faults/staleness invalidate evidence and schedule retry every 10 s; OLED retries independently. Wall ranges/noise reject unusable samples and recover after a stable window. Missing sensors are not zero-risk readings: score may be UNKNOWN and confidence falls. Exposure memory is **session RAM**, resets on boot/new-site and never counts unobserved power-off time. These are observable screening durations, not a biological growth clock.
 
-Optional device CSV logging is disabled by default (`loggingEnabled`). It uses a 60 s interval, 3 KB buffer, five-minute flush, 256 KB maximum and stops on full instead of deleting history. LittleFS is never formatted automatically. A partial final CSV row after power loss is possible; raw desktop logging is the preferred research record. Only `/ms_log.csv` is eligible for CLEAR_LOG. `FORMAT_LOGS` is guarded and only offered when mounting failed; it formats the entire LittleFS partition and must not be used until all existing data is backed up.
+Optional device CSV logging is disabled by default (`loggingEnabled`). It uses a 60 s interval, 3 KB buffer, five-minute flush, 256 KB maximum and stops on full instead of deleting history. LittleFS is formatted automatically only when its partition is completely blank. A partial final CSV row after power loss is possible; raw desktop logging is the preferred research record. Only `/ms_log.csv` is eligible for CLEAR_LOG. `FORMAT_LOGS` is guarded and only offered when mounting failed; it formats the entire LittleFS partition and must not be used until all existing data is backed up.
 
 ## OLED and serial
 

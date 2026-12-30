@@ -4,7 +4,7 @@
 
 MoldSense combines an ESP32, a Bosch BME688 and a capacitive wall probe with a Windows research application. It records wall response, gas resistance and environmental conditions, then provides plots, session management, statistics and reproducible exports.
 
-**Status:** research release candidate. Desktop **2.0.0-rc1**, integrated firmware **1.0.0-rc1**, serial protocol **1**. The firmware's 0–100 screening index is unvalidated; it is not a calibrated probability of mold. No validated mold classifier is included.
+**Status:** research release candidate. Desktop **2.0.0-rc1**, integrated firmware **1.1.0-rc1**, serial protocol **1**. The firmware's 0–100 screening index is unvalidated; it is not a calibrated probability of mold. No validated mold classifier is included.
 
 ## Design and authorship
 *Added 15 December 2026.*
@@ -46,12 +46,18 @@ Read the [desktop guide](desktop-app/README.md) for operation, exports and Windo
 
 The default board is the **classic ESP32 DOIT DevKit V1**, with BME688/OLED on GPIO21/22, copper-comb sensing on GPIO13, and switches on GPIO25/26. Verify actual wiring against the [firmware guide](firmware/esp32/MoldSense/README.md).
 
-Install Arduino CLI and Espressif Arduino core **3.3.10**. The modified BSD-licensed BSEC wrapper and other redistributable dependencies are included. Bosch algorithm binaries, restricted headers and the default SDK configuration are installed locally from a separately obtained **BSEC 3.3.0.0** package:
+Install Arduino CLI and Espressif Arduino core **3.3.10**, then build from a fresh clone:
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32 --libraries firmware/esp32/MoldSense/vendor firmware/esp32/MoldSense
+```
+
+This default firmware runs spot scans with raw HP-354 gas readings and needs no Bosch SDK. The rest of this section is only for the optional BSEC air-quality build. The modified BSD-licensed BSEC wrapper and other redistributable dependencies are included. Bosch algorithm binaries, restricted headers and the default SDK configuration are installed locally from a separately obtained **BSEC 3.3.0.0** package:
 
 ```powershell
 python firmware/esp32/MoldSense/tools/setup_bsec.py --source "C:\path\to\extracted-bsec-sdk"
 python firmware/esp32/MoldSense/tools/setup_bsec.py --check
-powershell -NoProfile -File firmware/esp32/MoldSense/tools/build.ps1
+powershell -NoProfile -File firmware/esp32/MoldSense/tools/build.ps1 -Bsec
 ```
 
 The setup tool verifies pinned SDK hashes before copying anything. It also accepts an existing complete MoldSense firmware folder. See [firmware setup](docs/FIRMWARE_SETUP.md) for the profile, dependencies and toolchain. Building does not upload or erase a device.

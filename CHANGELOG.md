@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Firmware 1.1.0-rc1 (compiled and tested on a computer only; not yet run on a board):
+
+- Default gas mode is now the raw HP-354 ten-step scan and builds from a fresh clone. BSEC is an optional build.
+- New default spot-scan mode with separate damp, humidity, temperature and gas-scan results; the 24-hour engine moves to `SET_MODE MONITOR`.
+- Every scan attempt is saved and read back at once. Building and spot numbers survive a restart. Completely blank storage is formatted; anything else is left alone.
+- Scans need a dry reference taken since power-on in the current building. `wallSetupId` is 2, so older references no longer load.
+- Add warm-up countdown, burn-in hours, self-test screen, and scan list/export and building commands.
+- The monitoring screen shows "SCREENING" out of 100 instead of "MOLD INDEX" with a % sign.
+- Protocol 1 gains `scan_result` and new status fields. In the HP-354 build, compensated temperature/humidity and IAQ fields are null.
+
+Desktop:
+
 - Legacy imports keep their original time shape: rows are ordered by device UTC, uptime or row index instead of all sharing the import time, so plots and time ranges work.
 - A failed legacy import is removed so it can be retried cleanly.
 - A corrupted device-log chunk now fails only the download, not the live serial connection.
