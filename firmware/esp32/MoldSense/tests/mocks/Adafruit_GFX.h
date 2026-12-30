@@ -1,3 +1,2 @@
 #pragma once
-struct TwoWire {};
-inline TwoWire Wire;
+#include "Wire.h"

@@ -4,6 +4,8 @@
 #include <Preferences.h>
 #include <LittleFS.h>
 namespace ms {
+enum class PartitionState : uint8_t { Unknown, Mounted, FormattedBlank, NotBlank, Missing, Error };
+const char *partitionName(PartitionState);
 class StorageManager {
 public:
   bool begin();
@@ -13,7 +15,10 @@ public:
   bool saveBsec(const void *bytes, size_t size, uint32_t identity);
   void appendLog(const char *line);
   void tick(uint32_t now);
-  bool startDump(bool structured = false);
+  bool startDump(bool structured = false, const char *path = "/ms_log.csv");
+  PartitionState partition() const {
+    return partition_;
+  }
   size_t readDumpChunk(uint8_t *bytes, size_t capacity);
   bool structuredDump() const {
     return structuredDump_;
@@ -49,6 +54,8 @@ public:
   const char *bsecLoadStatus = "NOT LOADED";
 
 private:
+  void mountFilesystem();
+  PartitionState partition_ = PartitionState::Unknown;
   bool load(Preferences &, uint32_t, void *, size_t, const char *&);
   bool save(Preferences &, uint32_t, const void *, size_t);
   bool flush();

@@ -1,11 +1,57 @@
 #include "StorageManager.h"
+#include <esp_partition.h>
 namespace ms {
+const char *partitionName(PartitionState s) {
+  switch (s) {
+  case PartitionState::Mounted:
+    return "MOUNTED";
+  case PartitionState::FormattedBlank:
+    return "BLANK - FORMATTED";
+  case PartitionState::NotBlank:
+    return "NOT BLANK - LEFT ALONE";
+  case PartitionState::Missing:
+    return "NO PARTITION";
+  case PartitionState::Error:
+    return "ERROR";
+  default:
+    return "UNKNOWN";
+  }
+}
+// Format only a partition whose every byte reads 0xFF. Any doubt means hands off.
+void StorageManager::mountFilesystem() {
+  if (LittleFS.begin(false)) {
+    fsOk_ = true;
+    partition_ = PartitionState::Mounted;
+    return;
+  }
+  const esp_partition_t *p =
+      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
+  if (!p) {
+    partition_ = PartitionState::Missing;
+    return;
+  }
+  static uint32_t words[256];
+  for (size_t at = 0; at < p->size; at += sizeof(words)) {
+    size_t n = std::min(sizeof(words), size_t(p->size - at));
+    if (esp_partition_read(p, at, words, n) != ESP_OK) {
+      partition_ = PartitionState::Error;
+      return;
+    }
+    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(words);
+    for (size_t i = 0; i < n; i++)
+      if (bytes[i] != 0xFF) {
+        partition_ = PartitionState::NotBlank;
+        return;
+      }
+  }
+  fsOk_ = LittleFS.format() && LittleFS.begin(false);
+  partition_ = fsOk_ ? PartitionState::FormattedBlank : PartitionState::Error;
+}
 bool StorageManager::begin() {
   bool w = wall_.begin("ms_wall_v1", false), b = bsec_.begin("ms_bsec_v1", false);
   nvsOk_ = w && b;
-  // Never format implicitly: an existing device may contain irreplaceable captures.
-  fsOk_ = LittleFS.begin(false);
-  fault_ = !nvsOk_ || (cfg::loggingEnabled && !fsOk_);
+  mountFilesystem();
+  fault_ = !nvsOk_ || !fsOk_; // Spot scans are always saved, so no filesystem is a fault.
   return nvsOk_;
 }
 bool StorageManager::load(Preferences &p, uint32_t id, void *out, size_t n, const char *&status) {
@@ -142,12 +188,14 @@ void StorageManager::tick(uint32_t now) {
       flush();
   }
 }
-bool StorageManager::startDump(bool structured) {
+bool StorageManager::startDump(bool structured, const char *path) {
   if (dump_ || !fsOk_)
     return false;
   if (!flush())
     return false;
-  dump_ = LittleFS.open("/ms_log.csv", "r");
+  if (!LittleFS.exists(path))
+    return false;
+  dump_ = LittleFS.open(path, "r");
   if (!dump_)
     return false;
   structuredDump_ = structured;
@@ -188,6 +236,10 @@ bool StorageManager::formatLogs() {
   if (!LittleFS.format())
     return false;
   fsOk_ = LittleFS.begin(false);
+  if (fsOk_) {
+    partition_ = PartitionState::Mounted;
+    fault_ = !nvsOk_;
+  }
   return fsOk_;
 }
 } // namespace ms
