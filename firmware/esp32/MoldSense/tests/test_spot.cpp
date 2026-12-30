@@ -474,7 +474,72 @@ void screens() {
   }
 }
 } // namespace
+// Made-up scans written by the real CSV code. The desktop app and gas viewer are tested with this
+// file, and the viewer shows it as its demo. Buildings 901-903 do not exist.
+void writeSyntheticScans() {
+  struct Spot {
+    int building, spot;
+    float comb, humidity, gas;
+    ScanStatus want;
+  };
+  const Spot spots[] = {{901, 1, 100, 52, 1.00f, ScanStatus::Ok},
+                        {901, 2, 97, 53, 0.97f, ScanStatus::Ok},
+                        {901, 3, 88, 55, 0.93f, ScanStatus::Ok},
+                        {901, 4, 90, 55, 0.95f, ScanStatus::CombMoved},
+                        {902, 0, 0, 61, 0.80f, ScanStatus::NoReference},
+                        {902, 1, 99, 62, 0.78f, ScanStatus::Ok},
+                        {902, 2, 84, 66, 0.66f, ScanStatus::Ok},
+                        {902, 3, 74, 71, 0.52f, ScanStatus::Ok},
+                        {903, 1, 98, 57, 0.90f, ScanStatus::Ok},
+                        {903, 2, 80, 64, 0.70f, ScanStatus::Ok}};
+  const float shape[] = {9e3f, 210e3f, 520e3f, 900e3f, 95e3f, 61e3f, 48e3f, 14e3f, 10e3f, 8.5e3f};
+  char row[ScanLog::rowBytes];
+  std::ofstream out("firmware_scans.csv", std::ios::binary);
+  out << scanCsvHeader(row, sizeof(row)) << "\n";
+  uint32_t n = 0;
+  for (const Spot &s : spots) {
+    ScanRecord r;
+    if (s.want != ScanStatus::NoReference) {
+      bool moves = s.want == ScanStatus::CombMoved;
+      r = runScan([&](uint32_t t) { return moves && t > 30000 ? 70.f : s.comb; });
+      r.hasReference = true;
+      r.reference = reference();
+      r.referenceId = 0x5EED0000u + s.building;
+      r.referenceUptimeMs = 1900000;
+    }
+    CHECK(r.status == s.want);
+    r.building = s.building;
+    r.spot = s.spot;
+    r.bootId = 0xDE300000u + s.building;
+    r.settingsId = settingsId();
+    r.uptimeMs = 2000000 + 90000ull * ++n;
+    r.warmupMinutes = s.building == 901 && s.spot == 1 ? 12.5f : 30;
+    r.warmedUp = r.warmupMinutes >= 30;
+    if (s.spot) {
+      r.rawTemperature = 24 + s.building % 3;
+      r.rawHumidity = s.humidity;
+      r.pressure = 100900;
+      r.cycleCount = 5;
+      r.mainCycle = -1;
+      for (int c = 0; c < 5; c++) {
+        // Spot 903/2 misses step 6 every time, so it has no complete cycle.
+        bool gap = s.building == 903 && s.spot == 2;
+        for (int i = 0; i < 10; i++)
+          if (!(gap && i == 6) && !(c == 4 && i > 5)) {
+            r.cycles[c].ohms[i] = shape[i] * s.gas * (1 + 0.01f * (c - 2));
+            r.cycles[c].mask |= 1u << i;
+          }
+        if (r.cycles[c].complete())
+          r.mainCycle = c;
+      }
+    }
+    size_t used = formatScanCsv(r, row, sizeof(row));
+    CHECK(used && scanRowIntact(row, used));
+    out << row << "\n";
+  }
+}
 int main() {
+  writeSyntheticScans();
   heaterProfile();
   heaterCycles();
   spotScans();
