@@ -1,5 +1,13 @@
 #pragma once
+#include "../../Config.h"
+#if !MOLDSENSE_USE_BSEC
+#include "Hp354Manager.h"
+namespace ms {
+using BMEManager = Hp354Manager;
+}
+#else
 #include <bsec3.h>
+#include "HeaterScan.h"
 #include "../Core/Math.h"
 #include "../Storage/StorageManager.h"
 #include "../Analysis/MoldVOCClassifier.h"
@@ -16,6 +24,19 @@ public:
   }
   bool modelAccepted() const {
     return modelAccepted_;
+  }
+  const char *gasProfile() const {
+    return modelAccepted_ ? "AI_SCAN" : "IAQ_LP_3S";
+  }
+  int variant() const {
+    return variant_;
+  }
+  // BSEC owns the heater in this build: there are no ten-step HP-354 cycles to hand out.
+  bool takeCycle(GasCycle &) {
+    return false;
+  }
+  GasCycle currentCycle() const {
+    return {};
   }
   ModelMetadata metadata() const;
   const char *stateStatus() const {
@@ -43,7 +64,9 @@ private:
   uint64_t observationCounter_ = 0;
   AirReading data_;
   uint32_t retryAt_ = 0, startedAt_ = 0, lastSave_ = 0, identity_ = 0, sensorId_ = 0;
+  int variant_ = -1;
   bool ready_ = false, modelAccepted_ = false, saved_ = false, saveFailed_ = false;
   const char *stateStatus_ = "NOT LOADED";
 };
 } // namespace ms
+#endif

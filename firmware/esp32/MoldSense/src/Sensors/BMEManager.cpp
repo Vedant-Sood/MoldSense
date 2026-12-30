@@ -1,3 +1,5 @@
+#include "../../Config.h"
+#if MOLDSENSE_USE_BSEC
 #include "BMEManager.h"
 #include "../Models/MoldModelConfig.h"
 #include "../Models/DefaultIaqConfig.h"
@@ -25,6 +27,7 @@ bool BMEManager::initialize(uint32_t now, bool allowModel) {
   modelAccepted_ = false;
   retryAt_ = now;
   data_ = AirReading{};
+  data_.bsecOutputs = data_.compensated = true;
   Wire.beginTransmission(cfg::bmeAddress);
   if (Wire.endTransmission() != 0) {
     data_.bmeStatus = -2;
@@ -36,6 +39,7 @@ bool BMEManager::initialize(uint32_t now, bool allowModel) {
     return false;
   }
   sensorId_ = bsec_.sensor.getUniqueId();
+  variant_ = bsec_.sensor.readReg(BME68X_REG_VARIANT_ID);
   bool useModel = allowModel && moldmodel::installed && moldmodel::validated &&
                   moldmodel::classCount >= 2 && moldmodel::classCount <= 4 &&
                   moldmodel::moldClass < moldmodel::classCount;
@@ -239,3 +243,4 @@ void BMEManager::receive(const bsecOutputs &out, uint8_t heaterIndex) {
   }
 }
 } // namespace ms
+#endif

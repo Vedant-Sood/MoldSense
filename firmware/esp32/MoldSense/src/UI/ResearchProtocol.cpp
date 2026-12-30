@@ -23,9 +23,9 @@ void ResearchProtocol::add(const char *format, ...) {
 void ResearchProtocol::packet(const char *type, uint64_t uptime) {
   used_ = 0;
   overflow_ = false;
-  add("{\"type\":\"%s\",\"protocol_version\":1,\"device_id\":\"%s\",\"firmware_version\":\"1.0.0-"
-      "rc1\",\"boot_id\":\"%08lX\",\"sequence\":%llu,\"uptime_ms\":%llu",
-      type, device_, (unsigned long)boot_, (unsigned long long)sequence_++,
+  add("{\"type\":\"%s\",\"protocol_version\":1,\"device_id\":\"%s\",\"firmware_version\":\"%s\","
+      "\"boot_id\":\"%08lX\",\"sequence\":%llu,\"uptime_ms\":%llu",
+      type, device_, cfg::firmwareVersion, (unsigned long)boot_, (unsigned long long)sequence_++,
       (unsigned long long)uptime);
 }
 void ResearchProtocol::number(const char *key, double value) {
@@ -33,6 +33,9 @@ void ResearchProtocol::number(const char *key, double value) {
     add(",\"%s\":%.6g", key, value);
   else
     add(",\"%s\":null", key);
+}
+void ResearchProtocol::null(const char *key) {
+  add(",\"%s\":null", key);
 }
 void ResearchProtocol::integer(const char *key, uint64_t value) {
   add(",\"%s\":%llu", key, (unsigned long long)value);
@@ -77,9 +80,12 @@ void ResearchProtocol::reading(const ViewState &v, uint32_t site, uint64_t uptim
   packet("reading", uptime);
   integer("site_id", site);
   integer("sample_interval_ms", interval);
-  number("temperature_c", v.air.valid ? v.air.temperature : NAN);
+  text("operating_mode", v.monitor ? "MONITOR" : "SPOT");
+  // temperature_c/humidity_percent mean heat-compensated values. Without BSEC they do not exist.
+  bool compensated = v.air.valid && v.air.compensated;
+  number("temperature_c", compensated ? v.air.temperature : NAN);
   number("raw_temperature_c", v.air.rawTemperature);
-  number("humidity_percent", v.air.valid ? v.air.humidity : NAN);
+  number("humidity_percent", compensated ? v.air.humidity : NAN);
   number("raw_humidity_percent", v.air.rawHumidity);
   number("pressure_pa", v.air.valid ? v.air.pressure : NAN);
   number("dew_point_c", v.risk.dewPoint);
@@ -97,11 +103,20 @@ void ResearchProtocol::reading(const ViewState &v, uint32_t site, uint64_t uptim
   number("wall_calibration_confidence", v.wall.confidence);
   number("iaq", v.air.iaqValid ? v.air.iaq : NAN);
   number("static_iaq", v.air.iaqValid ? v.air.staticIaq : NAN);
-  integer("iaq_accuracy", v.air.iaqAccuracy);
+  if (v.air.bsecOutputs)
+    integer("iaq_accuracy", v.air.iaqAccuracy);
+  else
+    null("iaq_accuracy");
   number("co2_equivalent_ppm", v.air.iaqValid ? v.air.co2Equivalent : NAN);
   number("breath_voc_equivalent_ppm", v.air.iaqValid ? v.air.breathVocEquivalent : NAN);
-  integer("stabilization_status", v.air.stabilization);
-  integer("run_in_status", v.air.runIn);
+  if (v.air.bsecOutputs)
+    integer("stabilization_status", v.air.stabilization);
+  else
+    null("stabilization_status");
+  if (v.air.bsecOutputs)
+    integer("run_in_status", v.air.runIn);
+  else
+    null("run_in_status");
   number("mold_probability", v.risk.valid ? v.risk.probability : NAN);
   number("confidence", v.risk.confidence);
   text("risk_level", riskName(v.risk.level));
@@ -122,9 +137,58 @@ void ResearchProtocol::reading(const ViewState &v, uint32_t site, uint64_t uptim
   text("model_status", v.voc.status);
   text("model_sha256", moldmodel::sha256);
   integer("baseline_id", v.baselineId);
-  text("data_quality", !v.air.valid || !v.wall.valid ? "SENSOR_ERROR"
-                       : v.air.runIn == 0            ? "WARMING_UP"
-                                                     : "VALID");
+  text("data_quality", !v.air.valid || !v.wall.valid                      ? "SENSOR_ERROR"
+                       : (v.air.bsecOutputs ? v.air.runIn == 0 : !v.warm) ? "WARMING_UP"
+                                                                          : "VALID");
+  finish();
+}
+void ResearchProtocol::array(const float *values, size_t n) {
+  add("[");
+  for (size_t i = 0; i < n; i++)
+    if (finite(values[i]))
+      add("%s%.1f", i ? "," : "", double(values[i]));
+    else
+      add("%snull", i ? "," : "");
+  add("]");
+}
+void ResearchProtocol::scan(const ScanRecord &r, SaveStatus save, uint64_t uptime) {
+  packet("scan_result", uptime);
+  integer("building_number", r.building);
+  if (r.spot)
+    integer("spot_number", r.spot);
+  else
+    null("spot_number");
+  integer("scan_uptime_ms", r.uptimeMs);
+  integer("scan_duration_ms", r.durationMs);
+  text("scan_status", scanStatusName(r.status));
+  text("save_status", saveStatusName(save));
+  number("damp_reading_index", r.dampIndex);
+  text("damp_level", dampName(r.damp));
+  text("damp_semantics", "RELATIVE_TO_DRY_REFERENCE_PROVISIONAL_LIMITS");
+  boolean("warmed_up", r.warmedUp);
+  number("warmup_minutes", r.warmupMinutes);
+  char id[9];
+  snprintf(id, sizeof(id), "%08lX", (unsigned long)r.settingsId);
+  text("settings_id", id);
+  number("reference_median", r.hasReference ? r.reference.median : NAN);
+  number("comb_raw", r.combRaw);
+  number("comb_filtered", r.combFiltered);
+  number("comb_sd", r.combSd);
+  number("raw_temperature_c", r.rawTemperature);
+  number("raw_humidity_percent", r.rawHumidity);
+  number("pressure_pa", r.pressure);
+  text("gas_status", gasStatusName(r.gas()));
+  if (r.mainCycle >= 0)
+    integer("gas_main_cycle", r.mainCycle + 1);
+  else
+    null("gas_main_cycle");
+  add(",\"gas_cycles_ohms\":[");
+  for (uint8_t i = 0; i < r.cycleCount; i++) {
+    if (i)
+      add(",");
+    array(r.cycles[i].ohms, hp354::steps);
+  }
+  add("]");
   finish();
 }
 } // namespace ms

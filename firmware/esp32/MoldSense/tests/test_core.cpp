@@ -285,6 +285,7 @@ int main() {
   CHECK(Serial.output.find("null") != std::string::npos);
   view.air = air();
   view.air.gasOhms = 420000;
+  view.air.bsecOutputs = view.air.compensated = true; // The optional BSEC build
   view.wall = wallInput(12);
   view.wall.raw = 99;
   view.wall.filtered = 99;
@@ -292,6 +293,46 @@ int main() {
   view.baseline = true;
   view.baselineId = 1234;
   protocol.reading(view, 1, 6000, 1000);
+  while (!console.idle())
+    console.tick(false);
+  // Default build: raw HP-354 values, no IAQ, no combined score, plus one saved spot scan.
+  // All numbers are synthetic.
+  view.air.bsecOutputs = view.air.compensated = false;
+  view.air.rawTemperature = 28.5;
+  view.air.rawHumidity = 55;
+  view.monitor = view.warm = false;
+  view.risk.confidence = NAN;
+  for (float &c : view.risk.contributions)
+    c = NAN;
+  view.risk.rhHours = view.risk.wallHours = NAN;
+  protocol.reading(view, 1, 7000, 1000);
+  while (!console.idle())
+    console.tick(false);
+  ScanRecord scan;
+  scan.building = 3;
+  scan.spot = 7;
+  scan.uptimeMs = 8000;
+  scan.durationMs = 60000;
+  scan.status = ScanStatus::Ok;
+  scan.damp = DampLevel::Raised;
+  scan.dampIndex = 42;
+  scan.warmupMinutes = 12.5;
+  scan.settingsId = 0xABCD;
+  scan.hasReference = true;
+  scan.reference = base();
+  scan.combRaw = scan.combFiltered = 86;
+  scan.combSd = .2f;
+  scan.rawTemperature = 28.5;
+  scan.rawHumidity = 55;
+  scan.pressure = 101325;
+  scan.cycleCount = 2;
+  for (int i = 0; i < 10; i++)
+    scan.cycles[0].ohms[i] = 1000 * (i + 1);
+  scan.cycles[0].mask = hp354::completeMask;
+  scan.cycles[1].ohms[0] = 1100;
+  scan.cycles[1].mask = 1;
+  scan.mainCycle = 0;
+  protocol.scan(scan, SaveStatus::Saved, 68000);
   while (!console.idle())
     console.tick(false);
   std::ofstream telemetry("firmware_readings.ndjson");

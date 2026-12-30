@@ -41,10 +41,25 @@ void OLEDUI::tick(uint32_t now, const ViewState &v) {
     first_ = false;
   }
 }
+void OLEDUI::drawSpot(const SpotView &v) {
+  ScreenText t;
+  layoutSpot(v, t);
+  for (int i = 0; i < ScreenText::rows; i++)
+    if (t.line[i][0])
+      line(i * 9, "%s", t.line[i]);
+  if (t.bar >= 0) {
+    display_.drawRect(0, 27, 126, 12, SSD1306_WHITE);
+    display_.fillRect(2, 29, 122 * std::min(t.bar, 100) / 100, 8, SSD1306_WHITE);
+  }
+}
 void OLEDUI::draw(uint32_t now, const ViewState &v) {
   display_.clearDisplay();
   display_.setTextColor(SSD1306_WHITE);
-  line(0, "MOLDSENSE");
+  if (!v.monitor) {
+    drawSpot(v.spot);
+    return;
+  }
+  line(0, "MOLDSENSE  MONITOR");
   if (v.mode == Mode::Boot || v.mode == Mode::SelfTest) {
     line(12, "Starting / self-check");
     line(24, "BME688  %s", v.bmeReady ? "READY" : "WAIT / FAIL");
@@ -58,7 +73,7 @@ void OLEDUI::draw(uint32_t now, const ViewState &v) {
     display_.drawRect(0, 32, 126, 10, SSD1306_WHITE);
     display_.fillRect(2, 34, 122 * v.progress / 100, 6, SSD1306_WHITE);
     line(48, "Hold on dry reference");
-    line(57, "BSEC learning retained");
+    line(57, "Keep switch ON");
     return;
   }
   if (v.mode == Mode::DetailView) {
@@ -94,7 +109,7 @@ void OLEDUI::draw(uint32_t now, const ViewState &v) {
       break;
     default:
       line(12, "Env %.0f Wall %.0f", v.risk.environment, v.risk.wall);
-      line(23, "Score %.0f%% %s", v.risk.probability, riskName(v.risk.level));
+      line(23, "Index %.0f %s", v.risk.probability, riskName(v.risk.level));
       line(34, "Wall wet %.1f h", v.risk.wallHours);
       line(45, "%s", v.calibration);
       line(56, "*Unvalidated index");
@@ -102,12 +117,15 @@ void OLEDUI::draw(uint32_t now, const ViewState &v) {
     }
     return;
   }
-  line(11, "MOLD INDEX*  %s", v.risk.degraded ? "PARTIAL" : "");
+  // Out of 100, not a percentage. PARTIAL only when a fitted input is missing: this hardware
+  // never has a surface probe or trained model, so their absence is not worth flagging each time.
+  line(11, "SCREENING* %s", v.air.valid && v.wall.valid && v.baseline ? "" : "PARTIAL");
   display_.setTextSize(2);
   display_.setCursor(0, 23);
   if (v.risk.valid) {
     display_.print(int(v.risk.probability + .5f));
-    display_.print('%');
+    display_.setTextSize(1);
+    display_.print("/100");
   } else
     display_.print("--");
   display_.setTextSize(1);

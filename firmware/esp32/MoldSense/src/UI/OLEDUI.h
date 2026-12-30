@@ -2,8 +2,12 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include "../Core/Types.h"
+#include "SpotScreen.h"
 namespace ms {
 struct ViewState {
+  bool monitor = true; // False: spot-scan mode, shown from `spot`
+  bool warm = true;    // Sensor warm-up finished (HP-354 build)
+  SpotView spot;
   Mode mode = Mode::Boot;
   AirReading air;
   WallReading wall;
@@ -25,6 +29,7 @@ public:
 
 private:
   void draw(uint32_t, const ViewState &);
+  void drawSpot(const SpotView &);
   void line(uint8_t y, const char *format, ...);
   Adafruit_SSD1306 display_{128, 64, &Wire, -1, cfg::i2cHz, cfg::i2cHz};
   uint8_t previous_[1024]{};

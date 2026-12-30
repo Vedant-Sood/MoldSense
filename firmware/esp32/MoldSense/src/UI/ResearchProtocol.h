@@ -14,12 +14,15 @@ public:
   void finish();
   void ack(const char *command, uint32_t request, bool success, const char *reason, uint64_t uptime,
            uint32_t token = 0);
+  void scan(const ScanRecord &, SaveStatus, uint64_t uptime);
+  void null(const char *key);
   void reading(const ViewState &v, uint32_t site, uint64_t uptime, uint32_t interval);
   const char *deviceId() const {
     return device_;
   }
 
 private:
+  void array(const float *values, size_t n);
   void add(const char *format, ...);
   Console *console_ = nullptr;
   char packet_[3072]{}, device_[32]{};

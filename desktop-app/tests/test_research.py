@@ -115,10 +115,30 @@ class ProtocolTests(unittest.TestCase):
     def test_production_firmware_serialization(self):
         fixture = Path(__file__).parent / "fixtures/firmware_readings.ndjson"
         frames = Parser().feed(fixture.read_bytes())
-        self.assertEqual(len(frames), 2)
+        self.assertEqual(len(frames), 4)
         self.assertTrue(all(f.message is not None for f in frames))
         self.assertIsNone(frames[0].message["gas_resistance_ohms"])
         self.assertEqual(frames[1].message["gas_resistance_ohms"], 420000)
+        spot = frames[2].message  # Raw HP-354 build in spot mode: unavailable, not zero
+        self.assertEqual(spot["raw_temperature_c"], 28.5)
+        for key in ("temperature_c", "iaq", "iaq_accuracy", "mold_probability", "confidence"):
+            self.assertIsNone(spot[key], key)
+
+    def test_scan_result_packet(self):
+        fixture = Path(__file__).parent / "fixtures/firmware_readings.ndjson"
+        raw = fixture.read_text(encoding="utf-8").splitlines()[3]
+        scan = parse_line(raw).message
+        self.assertEqual((scan["building_number"], scan["spot_number"]), (3, 7))
+        self.assertEqual(len(scan["gas_cycles_ohms"][0]), 10)
+        self.assertIsNone(scan["gas_cycles_ohms"][1][9])
+        for key, bad in (
+            ("gas_cycles_ohms", [[1] * 9]),
+            ("gas_cycles_ohms", None),
+            ("damp_reading_index", "42"),
+            ("scan_status", None),
+            ("building_number", True),
+        ):
+            self.assertIsNone(parse_line(json.dumps({**scan, key: bad})).message, key)
 
     def test_serial_identification_without_hardware(self):
         class Link:

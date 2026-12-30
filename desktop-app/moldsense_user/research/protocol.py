@@ -19,6 +19,7 @@ MESSAGE_TYPES = {
     "command_ack",
     "log_chunk",
     "log_complete",
+    "scan_result",
 }
 NUMERIC_FIELDS = {
     "temperature_c",
@@ -53,6 +54,20 @@ NUMERIC_FIELDS = {
     "condensation_contribution",
     "voc_contribution",
     "sample_interval_ms",
+}
+
+SCAN_NUMERIC_FIELDS = {
+    "spot_number",
+    "damp_reading_index",
+    "warmup_minutes",
+    "reference_median",
+    "comb_raw",
+    "comb_filtered",
+    "comb_sd",
+    "raw_temperature_c",
+    "raw_humidity_percent",
+    "pressure_pa",
+    "gas_main_cycle",
 }
 
 
@@ -96,6 +111,32 @@ class Parser:
         return frames
 
 
+def validate_scan(message):
+    """One finished spot scan. Blank measurements must be null, never a stand-in number."""
+    for key in ("scan_status", "save_status", "damp_level", "gas_status", "settings_id"):
+        if not isinstance(message.get(key), str):
+            raise ValueError("missing/invalid " + key)
+    if type(message.get("building_number")) is not int:
+        raise ValueError("missing/invalid building_number")
+    for key in SCAN_NUMERIC_FIELDS:
+        value = message.get(key)
+        if value is not None and (
+            type(value) not in (int, float) or not math.isfinite(value)
+        ):
+            raise ValueError("invalid numeric " + key)
+    cycles = message.get("gas_cycles_ohms")
+    if not isinstance(cycles, list) or any(
+        not isinstance(cycle, list)
+        or len(cycle) != 10
+        or any(
+            x is not None and (type(x) not in (int, float) or not math.isfinite(x))
+            for x in cycle
+        )
+        for cycle in cycles
+    ):
+        raise ValueError("invalid gas_cycles_ohms")
+
+
 def parse_line(raw):
     try:
         message = json.loads(
@@ -126,6 +167,8 @@ def parse_line(raw):
                     type(value) not in (int, float) or not math.isfinite(value)
                 ):
                     raise ValueError("invalid numeric " + key)
+        if message["type"] == "scan_result":
+            validate_scan(message)
         if message["type"] == "log_chunk":
             for key in ("offset", "crc32"):
                 if (
