@@ -23,6 +23,7 @@ My design decisions:
 | [desktop-app/](desktop-app/) | Python/Tkinter research app, original app under `--legacy`, assets, optional local references and tests |
 | [firmware/esp32/MoldSense/](firmware/esp32/MoldSense/) | Main modular ESP32 sketch, configuration, production C++ modules, host tests and build tools |
 | [firmware/legacy/](firmware/legacy/) | Earlier logger and capture firmware, with original sketch names |
+| [gas-viewer/](gas-viewer/) | One-page offline browser viewer for saved scans and `.bmerawdata` captures |
 | [firmware/tools/](firmware/tools/) | Standalone copper-comb test and one-shot AI-Studio capture programs |
 | [docs/](docs/) | Architecture, setup, source provenance and current verification |
 | [tools/](tools/) | Repository checks and reproducible source packaging |

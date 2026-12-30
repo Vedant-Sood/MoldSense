@@ -39,3 +39,6 @@ jobs:
       - run: python firmware/esp32/MoldSense/tools/run_tests.py --compiler g++
       - name: Check actual firmware serialization against the desktop fixture
         run: cmp firmware/esp32/MoldSense/build/tests/firmware_readings.ndjson desktop-app/tests/fixtures/firmware_readings.ndjson
+      - name: Check the firmware's scan file against the desktop fixture
+        run: cmp firmware/esp32/MoldSense/build/tests/firmware_scans.csv desktop-app/tests/fixtures/firmware_scans.csv
+      - run: node --test gas-viewer/test_viewer.mjs

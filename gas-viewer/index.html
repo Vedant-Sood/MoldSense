@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Nothing can be sent or fetched: files are read by this page only. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
+<title>MoldSense gas viewer</title>
+<style>
+:root{color-scheme:light;--bg:#f3f5f4;--card:#fff;--ink:#1f2e29;--muted:#5b6a65;--line:#dbe2df;--accent:#176b62;--on-accent:#fff;--wash:#e2eeea;--bad:#a02c2d;--nav:#12312c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111413;--card:#191919;--ink:#efefef;--muted:#a3aaa7;--line:#333a38;--accent:#5fb8a9;--on-accent:#0c1a17;--wash:#21332f;--bad:#f08a8a;--nav:#0c1f1c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111413;--card:#191919;--ink:#efefef;--muted:#a3aaa7;--line:#333a38;--accent:#5fb8a9;--on-accent:#0c1a17;--wash:#21332f;--bad:#f08a8a;--nav:#0c1f1c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+header{background:var(--nav);color:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+header h1{font-size:19px;font-weight:600;margin:0}
+header p{margin:0;color:#a9c5be;font-size:13px;flex:1;min-width:190px}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 12px}
+button{cursor:pointer}
+button:hover{background:var(--wash)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.08)}
+button.link{border:0;background:none;color:var(--accent);padding:4px 6px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1440px;margin:0 auto;padding:18px 20px 48px}
+#message{padding:9px 14px;border-radius:6px;background:var(--wash);margin-bottom:14px}
+#message.bad{color:var(--bad)}
+#empty{background:var(--card);border:2px dashed var(--line);border-radius:10px;padding:64px 24px;text-align:center}
+#empty h2{margin:0 0 6px;font-weight:600}
+#empty p{color:var(--muted);max-width:54ch;margin:0 auto 18px}
+body.drag #empty,body.drag main{outline:3px solid var(--accent);outline-offset:-3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters{margin-bottom:12px}
+.filters input{flex:1;min-width:150px;max-width:280px}
+.counts{color:var(--muted);margin-left:auto}
+.counts b{color:var(--ink)}
+.layout{display:grid;grid-template-columns:350px minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+#list{max-height:calc(100vh - 190px);overflow:auto;position:sticky;top:12px}
+.group{padding:9px 14px 5px;font-size:13px;font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--card)}
+.item{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:8px 14px;border-top:1px solid var(--line);align-items:start}
+.item.open{background:var(--wash)}
+.item input{margin:4px 0 0;width:17px;height:17px;accent-color:var(--accent)}
+.item button{border:0;background:none;padding:0;text-align:left;display:block;width:100%}
+.item small{display:block;color:var(--muted)}
+.fail{color:var(--bad)}
+.tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;white-space:nowrap}
+.tabs button[aria-selected=true]{border-color:var(--accent);font-weight:600}
+.pane{padding:14px 16px 18px}
+.chips{margin:10px 0 2px}
+.chip{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:3px 5px 3px 11px;font-size:13px}
+.chip i{width:16px;height:3px;border-radius:2px}
+.chip button{border:0;background:none;padding:0 7px;border-radius:99px;color:var(--muted)}
+.chart{margin-top:6px;overflow-x:auto}
+.chart svg{display:block;width:100%;min-width:680px;height:auto}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);box-shadow:0 4px 16px #0003;border-radius:8px;padding:8px 11px;font-size:13px;z-index:9;max-width:320px}
+#tip div{display:flex;gap:8px;align-items:center}
+#tip i{width:14px;height:3px;border-radius:2px}
+#tip span{color:var(--muted)}
+.note{color:var(--muted);font-size:13px;margin:8px 0}
+.warn{border-left:3px solid #f18a59;padding:4px 10px;font-size:14px;margin:10px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;width:100%}
+th,td{padding:5px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--muted)}
+summary{cursor:pointer;color:var(--accent);margin-top:12px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 20px;margin:14px 0}
+.facts div span{display:block;color:var(--muted);font-size:13px}
+.facts div b{font-weight:600;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:8px}
+.form label{font-size:13px;color:var(--muted)}
+.form input,.form textarea{width:100%;display:block;margin-top:3px}
+.form .wide{grid-column:1/-1}
+h2{font-size:18px;font-weight:600;margin:0}
+h3{font-size:15px;font-weight:600;margin:20px 0 0}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:min(720px,92vw)}
+dialog textarea{width:100%;height:240px;font:12px Consolas,monospace;margin:10px 0}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}#list{position:static;max-height:320px}.counts{margin-left:0}}
+@media (prefers-reduced-motion:no-preference){button{transition:background .12s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>MoldSense gas viewer</h1>
+  <p>Unvalidated damp screener. Files stay on this computer.</p>
+  <button class="primary" id="open">Open files</button>
+  <button id="paste">Paste text</button>
+  <button id="loadNotes">Load notes</button>
+  <button id="saveNotes">Save notes</button>
+  <button id="table">Export table</button>
+  <button id="theme">Light / dark</button>
+  <input type="file" id="files" multiple accept=".csv,.txt,.bmerawdata,.json" hidden>
+  <input type="file" id="notesFile" accept=".json" hidden>
+</header>
+<main>
+  <div id="message" role="status" hidden></div>
+  <section id="empty">
+    <h2>Drop your scan files here</h2>
+    <p>Opens the device's ms_scans.csv and .bmerawdata captures. The original files are only read, never changed.</p>
+    <div class="row" style="justify-content:center">
+      <button class="primary" id="open2">Open files</button>
+      <button id="demoButton">Try a made-up example</button>
+    </div>
+  </section>
+  <div id="work" hidden>
+    <div class="row filters">
+      <select id="fBuilding" aria-label="Building"></select>
+      <select id="fResult" aria-label="Result"><option value="">All results</option><option value="ok">Scored</option><option value="fail">Failed</option><option value="capture">Captures</option></select>
+      <input id="fText" type="search" placeholder="Search wall, notes, file" aria-label="Search">
+      <span class="counts" id="counts"></span>
+    </div>
+    <div class="layout">
+      <nav class="card" id="list" aria-label="Scans"></nav>
+      <section class="card">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="gas">Compare gas</button>
+          <button role="tab" data-tab="damp">Damp by building</button>
+          <button role="tab" data-tab="detail">Scan and notes</button>
+        </div>
+        <div class="pane" id="pane"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<dialog id="pasteBox">
+  <h2>Paste from the serial monitor</h2>
+  <p class="note">Send EXPORT_SCANS, then copy from the line starting “building,spot” down to DUMP END.</p>
+  <textarea id="pasteText" aria-label="Pasted text"></textarea>
+  <div class="row"><button class="primary" id="pasteAdd">Add scans</button><button id="pasteClose">Cancel</button></div>
+</dialog>
+<script type="text/plain" id="demo">building,spot,boot_id,uptime_ms,scan_status,damp_index,damp_level,gas_status,warmed_up,warmup_minutes,firmware_version,settings_id,wall_setup_id,duration_ms,reference_id,reference_uptime_ms,reference_median,reference_sd,reference_samples,reference_temperature_c,reference_humidity_percent,comb_raw,comb_raw_min,comb_raw_max,comb_filtered,comb_sd,comb_change,comb_samples,comb_samples_expected,raw_temperature_c,raw_humidity_percent,pressure_pa,gas_cycles,gas_complete_cycles,gas_main_cycle,gas_s0_ohms,gas_s1_ohms,gas_s2_ohms,gas_s3_ohms,gas_s4_ohms,gas_s5_ohms,gas_s6_ohms,gas_s7_ohms,gas_s8_ohms,gas_s9_ohms,c1_s0,c1_s1,c1_s2,c1_s3,c1_s4,c1_s5,c1_s6,c1_s7,c1_s8,c1_s9,c2_s0,c2_s1,c2_s2,c2_s3,c2_s4,c2_s5,c2_s6,c2_s7,c2_s8,c2_s9,c3_s0,c3_s1,c3_s2,c3_s3,c3_s4,c3_s5,c3_s6,c3_s7,c3_s8,c3_s9,c4_s0,c4_s1,c4_s2,c4_s3,c4_s4,c4_s5,c4_s6,c4_s7,c4_s8,c4_s9,c5_s0,c5_s1,c5_s2,c5_s3,c5_s4,c5_s5,c5_s6,c5_s7,c5_s8,c5_s9,c6_s0,c6_s1,c6_s2,c6_s3,c6_s4,c6_s5,c6_s6,c6_s7,c6_s8,c6_s9,row_crc32
+901,1,DE300385,2090000,OK,0.0,NEAR_REFERENCE,COMPLETE,NO,12.5,1.1.0-rc1,5F55B991,2,60000,5EED0385,1900000,100.000,0.200,120,25.00,50.00,100.0,100.0,100.0,100.000,0.000,0.000,111,110,25.00,52.00,100900.0,5,4,4,9090.0,212100.0,525200.0,909000.0,95950.0,61610.0,48480.0,14140.0,10100.0,8585.0,8820.0,205800.0,509600.0,882000.0,93100.0,59780.0,47040.0,13720.0,9800.0,8330.0,8910.0,207900.0,514800.0,891000.0,94050.0,60390.0,47520.0,13860.0,9900.0,8415.0,9000.0,210000.0,520000.0,900000.0,95000.0,61000.0,48000.0,14000.0,10000.0,8500.0,9090.0,212100.0,525200.0,909000.0,95950.0,61610.0,48480.0,14140.0,10100.0,8585.0,9180.0,214200.0,530400.0,918000.0,96900.0,62220.0,,,,,,,,,,,,,,,3D2F8C94
+901,2,DE300385,2180000,OK,0.0,NEAR_REFERENCE,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0385,1900000,100.000,0.200,120,25.00,50.00,97.0,97.0,97.0,97.000,0.000,-3.000,111,110,25.00,53.00,100900.0,5,4,4,8817.3,205737.0,509444.0,881730.0,93071.5,59761.7,47025.6,13715.8,9797.0,8327.5,8555.4,199626.0,494312.0,855540.0,90307.0,57986.6,45628.8,13308.4,9506.0,8080.1,8642.7,201663.0,499356.0,864270.0,91228.5,58578.3,46094.4,13444.2,9603.0,8162.6,8730.0,203700.0,504400.0,873000.0,92150.0,59170.0,46560.0,13580.0,9700.0,8245.0,8817.3,205737.0,509444.0,881730.0,93071.5,59761.7,47025.6,13715.8,9797.0,8327.5,8904.6,207774.0,514488.0,890460.0,93993.0,60353.4,,,,,,,,,,,,,,,C723018E
+901,3,DE300385,2270000,OK,33.3,RAISED,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0385,1900000,100.000,0.200,120,25.00,50.00,88.0,88.0,88.0,88.000,0.000,-12.000,111,110,25.00,55.00,100900.0,5,4,4,8453.7,197253.0,488436.0,845370.0,89233.5,57297.3,45086.4,13150.2,9393.0,7984.0,8202.6,191394.0,473928.0,820260.0,86583.0,55595.4,43747.2,12759.6,9114.0,7746.9,8286.3,193347.0,478764.0,828630.0,87466.5,56162.7,44193.6,12889.8,9207.0,7826.0,8370.0,195300.0,483600.0,837000.0,88350.0,56730.0,44640.0,13020.0,9300.0,7905.0,8453.7,197253.0,488436.0,845370.0,89233.5,57297.3,45086.4,13150.2,9393.0,7984.0,8537.4,199206.0,493272.0,853740.0,90117.0,57864.6,,,,,,,,,,,,,,,82BBEE6A
+901,4,DE300385,2360000,FAILED_COMB_MOVED,,NOT_SCORED,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0385,1900000,100.000,0.200,120,25.00,50.00,70.0,70.0,90.0,70.000,,-30.000,111,110,25.00,55.00,100900.0,5,4,4,8635.5,201495.0,498940.0,863550.0,91152.5,58529.5,46056.0,13433.0,9595.0,8155.8,8379.0,195510.0,484120.0,837900.0,88445.0,56791.0,44688.0,13034.0,9310.0,7913.5,8464.5,197505.0,489060.0,846450.0,89347.5,57370.5,45144.0,13167.0,9405.0,7994.2,8550.0,199500.0,494000.0,855000.0,90250.0,57950.0,45600.0,13300.0,9500.0,8075.0,8635.5,201495.0,498940.0,863550.0,91152.5,58529.5,46056.0,13433.0,9595.0,8155.8,8721.0,203490.0,503880.0,872100.0,92055.0,59109.0,,,,,,,,,,,,,,,39434B62
+902,,DE300386,2450000,FAILED_NO_REFERENCE,,NOT_SCORED,NONE,YES,30.0,1.1.0-rc1,5F55B991,2,0,,,,,,,,,,,,,,0,0,,,,0,0,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,4A82C48C
+902,1,DE300386,2540000,OK,0.0,NEAR_REFERENCE,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0386,1900000,100.000,0.200,120,25.00,50.00,99.0,99.0,99.0,99.000,0.000,-1.000,111,110,26.00,62.00,100900.0,5,4,4,7090.2,165438.0,409656.0,709020.0,74841.0,48055.8,37814.4,11029.2,7878.0,6696.3,6879.6,160524.0,397488.0,687960.0,72618.0,46628.4,36691.2,10701.6,7644.0,6497.4,6949.8,162162.0,401544.0,694980.0,73359.0,47104.2,37065.6,10810.8,7722.0,6563.7,7020.0,163800.0,405600.0,702000.0,74100.0,47580.0,37440.0,10920.0,7800.0,6630.0,7090.2,165438.0,409656.0,709020.0,74841.0,48055.8,37814.4,11029.2,7878.0,6696.3,7160.4,167076.0,413712.0,716040.0,75582.0,48531.6,,,,,,,,,,,,,,,1FAB921F
+902,2,DE300386,2630000,OK,48.1,RAISED,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0386,1900000,100.000,0.200,120,25.00,50.00,84.0,84.0,84.0,84.000,0.000,-16.000,111,110,26.00,66.00,100900.0,5,4,4,5999.4,139986.0,346632.0,599940.0,63327.0,40662.6,31996.8,9332.4,6666.0,5666.1,5821.2,135828.0,336336.0,582120.0,61446.0,39454.8,31046.4,9055.2,6468.0,5497.8,5880.6,137214.0,339768.0,588060.0,62073.0,39857.4,31363.2,9147.6,6534.0,5553.9,5940.0,138600.0,343200.0,594000.0,62700.0,40260.0,31680.0,9240.0,6600.0,5610.0,5999.4,139986.0,346632.0,599940.0,63327.0,40662.6,31996.8,9332.4,6666.0,5666.1,6058.8,141372.0,350064.0,605880.0,63954.0,41065.2,,,,,,,,,,,,,,,C49681EB
+902,3,DE300386,2720000,OK,85.2,HIGH,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0386,1900000,100.000,0.200,120,25.00,50.00,74.0,74.0,74.0,74.000,0.000,-26.000,111,110,26.00,71.00,100900.0,5,4,4,4726.8,110292.0,273104.0,472680.0,49894.0,32037.2,25209.6,7352.8,5252.0,4464.2,4586.4,107016.0,264992.0,458640.0,48412.0,31085.6,24460.8,7134.4,5096.0,4331.6,4633.2,108108.0,267696.0,463320.0,48906.0,31402.8,24710.4,7207.2,5148.0,4375.8,4680.0,109200.0,270400.0,468000.0,49400.0,31720.0,24960.0,7280.0,5200.0,4420.0,4726.8,110292.0,273104.0,472680.0,49894.0,32037.2,25209.6,7352.8,5252.0,4464.2,4773.6,111384.0,275808.0,477360.0,50388.0,32354.4,,,,,,,,,,,,,,,6240D71F
+903,1,DE300387,2810000,OK,0.0,NEAR_REFERENCE,COMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0387,1900000,100.000,0.200,120,25.00,50.00,98.0,98.0,98.0,98.000,0.000,-2.000,111,110,24.00,57.00,100900.0,5,4,4,8181.0,190890.0,472680.0,818100.0,86355.0,55449.0,43632.0,12726.0,9090.0,7726.5,7938.0,185220.0,458640.0,793800.0,83790.0,53802.0,42336.0,12348.0,8820.0,7497.0,8019.0,187110.0,463320.0,801900.0,84645.0,54351.0,42768.0,12474.0,8910.0,7573.5,8100.0,189000.0,468000.0,810000.0,85500.0,54900.0,43200.0,12600.0,9000.0,7650.0,8181.0,190890.0,472680.0,818100.0,86355.0,55449.0,43632.0,12726.0,9090.0,7726.5,8262.0,192780.0,477360.0,826200.0,87210.0,55998.0,,,,,,,,,,,,,,,E1B615DF
+903,2,DE300387,2900000,OK,63.0,HIGH,INCOMPLETE,YES,30.0,1.1.0-rc1,5F55B991,2,60000,5EED0387,1900000,100.000,0.200,120,25.00,50.00,80.0,80.0,80.0,80.000,0.000,-20.000,111,110,24.00,64.00,100900.0,5,0,,,,,,,,,,,,6174.0,144060.0,356720.0,617400.0,65170.0,41846.0,,9604.0,6860.0,5831.0,6237.0,145530.0,360360.0,623700.0,65835.0,42273.0,,9702.0,6930.0,5890.5,6300.0,147000.0,364000.0,630000.0,66500.0,42700.0,,9800.0,7000.0,5950.0,6363.0,148470.0,367640.0,636300.0,67165.0,43127.0,,9898.0,7070.0,6009.5,6426.0,149940.0,371280.0,642600.0,67830.0,43554.0,,,,,,,,,,,,,,,2475649A
+</script>
+<script id="core">
+"use strict";
+// Pure functions: no page access, so tests can run them directly.
+const STEPS = 10, HP354 = [320, 100, 100, 100, 200, 200, 200, 320, 320, 320];
+const REASONS = {OK: "Scored", FAILED_NO_REFERENCE: "no dry reference", FAILED_COMB_MOVED: "comb moved",
+  FAILED_COMB_NOISY: "comb reading unsteady", FAILED_COMB_FAULT: "comb fault",
+  FAILED_AIR_SENSOR: "air sensor", FAILED_CANCELLED: "stopped early"};
+const LEVELS = {NEAR_REFERENCE: "Near dry reference", RAISED: "Raised", HIGH: "High", NOT_SCORED: "No score"};
+const REQUIRED = ["building", "spot", "boot_id", "uptime_ms", "scan_status", "damp_index", "damp_level", "gas_status",
+  "gas_cycles", "gas_main_cycle", "c1_s0", "c6_s9", "row_crc32"];
+
+function crc32(text) {
+  let crc = -1;
+  for (const byte of new TextEncoder().encode(text)) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (~crc >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+// Blank or unreadable means missing: null, never 0.
+function num(value) {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function parseScanCsv(text, source) {
+  let header = null, damaged = 0;
+  const scans = [];
+  for (let line of text.split(/\r?\n/)) {
+    line = line.replace(/^\uFEFF/, "").trim();
+    if (line.startsWith("building,spot,")) {
+      header = line.split(",");
+      const missing = REQUIRED.filter(k => !header.includes(k));
+      if (missing.length) throw new Error("Unsupported scan file, missing: " + missing.join(", "));
+      continue;
+    }
+    if (!header || !/^\d/.test(line) || line.split(",").length < 6) continue; // Serial-monitor text
+    const cells = line.split(","), cut = line.lastIndexOf(",") + 1;
+    if (cells.length !== header.length || crc32(line.slice(0, cut)) !== line.slice(cut)) { damaged++; continue; }
+    const raw = Object.fromEntries(header.map((k, i) => [k, cells[i]]));
+    const cycles = [];
+    for (let c = 1; c <= Math.min(num(raw.gas_cycles) || 0, 6); c++)
+      cycles.push({number: c, ohms: Array.from({length: STEPS}, (_, s) => num(raw[`c${c}_s${s}`]))});
+    scans.push(finish({id: `scan-${raw.boot_id}-${raw.uptime_ms}-${raw.building}-${raw.spot}-${raw.row_crc32}`,
+      kind: "scan", source, raw, header, line, cycles, marked: num(raw.gas_main_cycle),
+      building: raw.building, label: `B${raw.building} ` + (raw.spot ? "S" + raw.spot : "no spot"),
+      ok: raw.scan_status === "OK", damp: num(raw.damp_index), level: raw.damp_level, gas: raw.gas_status,
+      temperature: num(raw.raw_temperature_c), humidity: num(raw.raw_humidity_percent), temps: HP354}));
+  }
+  if (!header) throw new Error("No scan table found (it starts with “building,spot,…”).");
+  return {scans, damaged};
+}
+function parseCapture(text, source) {
+  const doc = JSON.parse(text), body = doc.rawDataBody;
+  if (!body || !Array.isArray(body.dataColumns) || !Array.isArray(body.dataBlock)) throw new Error("Not a .bmerawdata capture.");
+  const at = Object.fromEntries(body.dataColumns.map((c, i) => [c.key, i]));
+  const missing = ["resistance_gassensor", "heater_profile_step_index", "scanning_cycle_index"].filter(k => !(k in at));
+  if (missing.length) throw new Error("Unsupported capture, missing: " + missing.join(", "));
+  const get = (row, key) => key in at ? num(row[at[key]]) : null, sensors = new Map();
+  for (const row of body.dataBlock) {
+    const id = get(row, "sensor_index") ?? 0;
+    if (!sensors.has(id)) sensors.set(id, []);
+    sensors.get(id).push(row);
+  }
+  const vectors = doc.configBody?.heaterProfiles;
+  const hash = crc32(text), scans = [];
+  for (const [sensor, rows] of sensors) {
+    const cycles = [];
+    let last = null, previous = -1;
+    for (const row of rows) {
+      const step = get(row, "heater_profile_step_index"), index = get(row, "scanning_cycle_index");
+      if (!Number.isInteger(step) || step < 0 || step >= STEPS) continue;
+      if (!last || index !== last.index || step <= previous) {
+        last = {index, number: cycles.length + 1, ohms: Array(STEPS).fill(null)};
+        cycles.push(last);
+      }
+      previous = step;
+      const ohms = get(row, "resistance_gassensor");
+      if (!get(row, "error_code") && ohms > 0) last.ohms[step] = ohms; // Failed readings stay missing
+    }
+    const wanted = doc.configBody?.sensorConfigurations?.find(s => s.sensorIndex === sensor)?.heaterProfile;
+    const profile = Array.isArray(vectors) ? vectors.find(p => p.id === wanted) || (vectors.length === 1 ? vectors[0] : null) : null;
+    const temps = profile?.temperatureTimeVectors?.map(v => num(v[0])) ?? null;
+    const middle = key => { // Middle reading of the capture
+      const v = rows.map(r => get(r, key)).filter(x => x !== null).sort((a, b) => a - b);
+      return v.length ? v[v.length >> 1] : null;
+    };
+    const complete = cycles.filter(c => c.ohms.every(v => v !== null)).length;
+    scans.push(finish({id: `capture-${hash}-${sensor}`, kind: "capture", source, cycles, building: "",
+      label: source.replace(/\.bmerawdata$/i, "") + (sensors.size > 1 ? ` · sensor ${sensor}` : ""), ok: null, damp: null, level: "",
+      gas: complete ? "COMPLETE" : cycles.length ? "INCOMPLETE" : "NONE", temperature: middle("temperature"),
+      humidity: middle("relative_humidity"), temps, readings: rows.length}));
+  }
+  return {scans, damaged: 0};
+}
+function finish(scan) {
+  // Show the marked cycle, else the last complete one, else the fullest. Never a blend of cycles.
+  const count = c => c.ohms.filter(v => v !== null).length;
+  let best = -1;
+  scan.cycles.forEach((c, i) => { if (best < 0 || count(c) >= count(scan.cycles[best])) best = i; });
+  if (scan.marked) best = scan.cycles.findIndex(c => c.number === scan.marked);
+  scan.shown = best;
+  return scan;
+}
+function parseFile(name, text) {
+  return /^\s*\{/.test(text.replace(/^\uFEFF/, "")) ? parseCapture(text.replace(/^\uFEFF/, ""), name) : parseScanCsv(text, name);
+}
+function values(scan) { return scan.shown < 0 ? Array(STEPS).fill(null) : scan.cycles[scan.shown].ohms; }
+function result(scan) {
+  if (scan.kind === "capture") return "Capture";
+  return scan.ok ? "Scored" : "Failed: " + (REASONS[scan.raw.scan_status] || scan.raw.scan_status);
+}
+function ohmText(v) {
+  if (v === null) return "missing";
+  const [d, u] = v >= 1e6 ? [1e6, "MΩ"] : v >= 1e3 ? [1e3, "kΩ"] : [1, "Ω"];
+  return Number((v / d).toPrecision(3)) + " " + u;
+}
+function csvCell(value) {
+  let s = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(s) && num(s) === null) s = "'" + s; // Spreadsheets must not run notes as formulas
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function tableCsv(scans, notes) {
+  const keys = ["date", "wall", "photo", "notes"], header = scans[0].header;
+  return [["visit_date", ...keys.slice(1), ...header].join(","), ...scans.map(s =>
+    [...keys.map(k => csvCell(notes[s.id]?.[k])), ...header.map(k => csvCell(s.raw[k]))].join(","))].join("\n") + "\n";
+}
+function readNotes(text) {
+  const doc = JSON.parse(text);
+  if (doc?.format !== "moldsense-notes" || typeof doc.notes !== "object" || !doc.notes) throw new Error("Not a MoldSense notes file.");
+  const out = {};
+  for (const [id, n] of Object.entries(doc.notes))
+    if (/^(scan|capture)-/.test(id) && n && typeof n === "object")
+      out[id] = Object.fromEntries(["date", "wall", "photo", "notes"].map(k => [k, typeof n[k] === "string" ? n[k] : ""]));
+  return out;
+}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), LIMIT = 6, KEY = "moldsense-viewer-notes";
+const COLORS = {light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"],
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"]};
+const THEMES = {light: {bg: "#ffffff", ink: "#1f2e29", muted: "#5b6a65", grid: "#e6ebe9", bar: "#257de0", bad: "#a02c2d", c: COLORS.light},
+  dark: {bg: "#191919", ink: "#efefef", muted: "#a3aaa7", grid: "#2e3533", bar: "#338ced", bad: "#f08a8a", c: COLORS.dark}};
+const state = {scans: [], notes: {}, chosen: new Map(), open: null, tab: "gas", mode: "ohm", layout: "over", all: false, base: "", unsaved: false};
+try { state.notes = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Storage may be blocked */ }
+
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in node && k !== "style" ? node[k] = v : node.setAttribute(k, v);
+  node.append(...kids.filter(k => k !== null && k !== undefined));
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light")) === "dark";
+const theme = () => THEMES[isDark() ? "dark" : "light"];
+const find = id => state.scans.find(s => s.id === id);
+const picked = () => [...state.chosen.keys()].map(find).filter(Boolean);
+const note = (s, k) => state.notes[s.id]?.[k] || "";
+function say(text, bad = false) { $("message").textContent = text; $("message").className = bad ? "bad" : ""; $("message").hidden = !text; }
+function save(name, blob) {
+  const a = el("a", {href: URL.createObjectURL(blob), download: name});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// --- Files ---
+function add(name, text, demo = false) {
+  const {scans, damaged} = parseFile(name, text);
+  let fresh = 0;
+  for (const s of scans) {
+    if (find(s.id)) continue;
+    s.demo = demo;
+    state.scans.push(s);
+    fresh++;
+  }
+  return {fresh, known: scans.length - fresh, damaged};
+}
+function choose(scan, on) {
+  if (!on) return state.chosen.delete(scan.id);
+  const used = new Set(state.chosen.values()), slot = [...Array(LIMIT).keys()].find(i => !used.has(i));
+  if (slot === undefined) { say(`Up to ${LIMIT} scans fit on one chart. Remove one first.`); return false; }
+  state.chosen.set(scan.id, slot); // A scan keeps its colour while it is on the chart
+  return true;
+}
+function added(total, errors) {
+  if (!state.chosen.size) state.scans.filter(s => s.cycles.length).slice(0, 3).forEach(s => choose(s, true));
+  state.open ??= state.scans[0]?.id ?? null;
+  const parts = [`${total.fresh} new scan${total.fresh === 1 ? "" : "s"} added`];
+  if (total.known) parts.push(`${total.known} already open`);
+  if (total.damaged) parts.push(`${total.damaged} damaged row${total.damaged === 1 ? "" : "s"} left out`);
+  say([...(total.fresh + total.known + total.damaged || !errors.length ? [parts.join(", ") + "."] : []), ...errors].join(" "), errors.length > 0);
+  render();
+}
+async function openFiles(files) {
+  const total = {fresh: 0, known: 0, damaged: 0}, errors = [];
+  for (const f of files) {
+    try {
+      const r = add(f.name, await f.text());
+      for (const k in total) total[k] += r[k];
+    } catch (e) { errors.push(`${f.name}: ${e.message}`); }
+  }
+  added(total, errors);
+}
+
+// --- Notes: kept apart from the scans, in this browser and in a file the user saves ---
+function setNote(scan, key, value) {
+  state.notes[scan.id] = {date: "", wall: "", photo: "", notes: "", ...state.notes[scan.id], [key]: value};
+  state.unsaved = !scan.demo || state.unsaved;
+  store();
+}
+function store() {
+  const demo = new Set(state.scans.filter(s => s.demo).map(s => s.id));
+  try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(state.notes).filter(([id]) => !demo.has(id))))); }
+  catch { say("This browser is not keeping notes. Use Save notes before closing.", true); }
+}
+
+// --- Charts. Each returns an SVG with plain colours so that it can be exported as it is ---
+function footer(root, scans, t, w, h) {
+  const demo = scans.some(s => s.demo);
+  if (demo) root.append(svg("text", {x: 16, y: h - 24, fill: t.bad, "font-size": 13, "font-weight": 600}, "SYNTHETIC DEMO DATA, NOT MEASURED"));
+  root.append(svg("text", {x: 16, y: h - 8, fill: t.muted, "font-size": 11}, "MoldSense, unvalidated prototype. Raw sensor data; not a mould test."));
+}
+function frame(w, h, t, title) {
+  const root = svg("svg", {viewBox: `0 0 ${w} ${h}`, width: w, height: h, xmlns: "http://www.w3.org/2000/svg", "font-family": "Segoe UI, system-ui, sans-serif", role: "img", "aria-label": title});
+  root.append(svg("rect", {width: w, height: h, fill: t.bg}), svg("text", {x: 16, y: 24, fill: t.ink, "font-size": 16, "font-weight": 600}, title));
+  return root;
+}
+function gasData() {
+  const scans = picked(), base = scans.find(s => s.id === state.base) || scans[0], ratio = state.mode === "ratio" && scans.length > 0;
+  const convert = ohms => ohms.map((v, i) => !ratio ? v : v !== null && values(base)[i] ? v / values(base)[i] : null);
+  return {scans, base, ratio, convert};
+}
+function ticks(lo, hi, log) {
+  const out = [];
+  if (log) {
+    const wide = Math.log10(hi / lo) > 1.6;
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+      for (const m of wide ? [1] : [1, 2, 5]) out.push(m * 10 ** e);
+  } else {
+    const raw = (hi - lo) / 5, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw);
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Number(v.toPrecision(6)));
+  }
+  return out.filter(v => v >= lo * .999 && v <= hi * 1.001);
+}
+function gasChart(t, w = 960) {
+  const {scans, base, ratio, convert} = gasData(), side = state.layout === "side" && scans.length > 1;
+  const cols = side ? Math.min(3, scans.length) : 1, rows = side ? Math.ceil(scans.length / cols) : 1;
+  const cellH = side ? 250 : 430, h = 44 + rows * cellH + 44;
+  const root = frame(w, h, t, ratio ? `Gas resistance compared with ${short(base.label)}` : "Raw gas resistance at each heater step");
+  const extra = s => state.all ? thin(s.cycles.filter((_, i) => i !== s.shown), 40).map(c => convert(c.ohms)) : [];
+  const drawn = scans.map(s => ({s, line: convert(values(s)), extra: extra(s)}));
+  const every = drawn.flatMap(d => [d.line, ...d.extra]).flat().filter(v => v !== null && v > 0);
+  if (!every.length) { root.append(svg("text", {x: w / 2, y: h / 2, "text-anchor": "middle", fill: t.muted, "font-size": 14}, "Tick scans in the list to compare them.")); return {root, panels: []}; }
+  let lo = Math.min(...every), hi = Math.max(...every);
+  if (ratio) { const pad = Math.max((hi - lo) * .1, .05); lo = Math.max(0, lo - pad); hi += pad; } else { lo /= 1.25; hi *= 1.25; }
+  const known = scans.map(s => JSON.stringify(s.temps)), temps = known.every(k => k === known[0]) ? scans[0].temps : null;
+  const panels = [];
+  for (let p = 0; p < (side ? drawn.length : 1); p++) {
+    const cw = w / cols, ox = (p % cols) * cw, oy = 44 + Math.floor(p / cols) * cellH, group = side ? [drawn[p]] : drawn;
+    const L = ox + 66, R = ox + cw - (side ? 18 : 150), T = oy + (side ? 26 : 12), B = oy + cellH - 48;
+    const x = i => L + 12 + (R - L - 24) * i / (STEPS - 1);
+    const y = v => ratio ? B - (B - T) * (v - lo) / (hi - lo) : B - (B - T) * Math.log(v / lo) / Math.log(hi / lo);
+    if (side) root.append(svg("text", {x: L, y: oy + 14, fill: t.ink, "font-size": 13, "font-weight": 600}, short(group[0].s.label, 30)));
+    for (const v of ticks(lo, hi, !ratio)) {
+      root.append(svg("line", {x1: L, x2: R, y1: y(v), y2: y(v), stroke: t.grid}),
+        svg("text", {x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: t.muted, "font-size": 11}, ratio ? v + "×" : ohmText(v)));
+    }
+    if (ratio && lo < 1 && hi > 1) root.append(svg("line", {x1: L, x2: R, y1: y(1), y2: y(1), stroke: t.muted}));
+    for (let i = 0; i < STEPS; i++) {
+      root.append(svg("text", {x: x(i), y: B + 17, "text-anchor": "middle", fill: t.ink, "font-size": 11}, i));
+      if (temps?.[i] && (!side || cols < 3)) root.append(svg("text", {x: x(i), y: B + 31, "text-anchor": "middle", fill: t.muted, "font-size": 10}, temps[i] + "°"));
+    }
+    if (!side) root.append(svg("text", {x: (L + R) / 2, y: B + 46, "text-anchor": "middle", fill: t.muted, "font-size": 11}, temps ? "Heater step and target temperature (°C)" : "Heater step"));
+    const path = line => { // A missing step breaks the line; it is never bridged.
+      let d = "", pen = false;
+      line.forEach((v, i) => { if (v === null || v <= 0) pen = false; else { d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; } });
+      return d;
+    };
+    const ends = [];
+    for (const {s, line, extra} of group) {
+      const color = t.c[state.chosen.get(s.id)];
+      for (const e of extra) root.append(svg("path", {d: path(e), fill: "none", stroke: color, "stroke-width": 1, opacity: .28}));
+      root.append(svg("path", {d: path(line), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"}));
+      line.forEach((v, i) => { if (v !== null && v > 0) root.append(svg("circle", {cx: x(i), cy: y(v), r: 4, fill: color, stroke: t.bg, "stroke-width": 1.5})); });
+      const last = line.findLastIndex(v => v !== null && v > 0);
+      if (!side && last >= 0) ends.push({s, color, at: y(line[last]), want: y(line[last]), from: x(last)});
+    }
+    ends.sort((a, b) => a.want - b.want);
+    ends.forEach((e, i) => { if (i) e.at = Math.max(e.at, ends[i - 1].at + 17); });
+    const over = ends.length ? ends[ends.length - 1].at - B : 0;
+    if (over > 0) ends.forEach(e => { e.at -= over; });
+    for (const e of ends) {
+      root.append(svg("path", {d: `M${e.from + 6} ${e.want}L${R + 8} ${e.at}H${R + 16}`, fill: "none", stroke: e.color, "stroke-width": 1}),
+        svg("text", {x: R + 21, y: e.at + 4, fill: t.ink, "font-size": 12}, short(e.s.label, 18)));
+    }
+    panels.push({L, R, T, B, x, group: group.map(g => g.s)});
+  }
+  footer(root, scans, t, w, h);
+  return {root, panels};
+}
+const short = (s, n = 28) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+const thin = (a, n) => a.length <= n ? a : Array.from({length: n}, (_, i) => a[Math.floor(i * a.length / n)]);
+
+function dampChart(t, scans, w = 960) {
+  const groups = new Map();
+  for (const s of scans) { if (!groups.has(s.building)) groups.set(s.building, []); groups.get(s.building).push(s); }
+  let h = 66; for (const g of groups.values()) h += 38 + g.length * 27; h += 56;
+  const root = frame(w, h, t, "Damp reading, humidity and temperature by building"), hits = [];
+  if (!scans.length) { root.append(svg("text", {x: w / 2, y: h / 2 + 10, "text-anchor": "middle", fill: t.muted, "font-size": 14}, "No device scans match the filters.")); return {root, hits}; }
+  const D = 110, DW = 300, H = 620, HW = 130, C = 810, CW = 100;
+  const tv = scans.map(s => s.temperature).filter(v => v !== null), t0 = tv.length ? Math.floor(Math.min(...tv) - 1) : 0, t1 = tv.length ? Math.ceil(Math.max(...tv) + 1) : 1;
+  for (const [x, text] of [[D, "Damp reading vs dry reference (0–100)"], [H, "Humidity (0–100%)"], [C, `Temp. (${t0}–${t1} °C)`]])
+    root.append(svg("text", {x, y: 52, fill: t.muted, "font-size": 12}, text));
+  let y = 62;
+  for (const [building, list] of groups) {
+    const refs = [...new Set(list.map(s => s.raw.reference_median).filter(Boolean))];
+    root.append(svg("line", {x1: 16, x2: w - 16, y1: y + 6, y2: y + 6, stroke: t.grid}),
+      svg("text", {x: 16, y: y + 27, fill: t.ink, "font-size": 13, "font-weight": 600}, `Building ${building}`),
+      svg("text", {x: D, y: y + 27, fill: t.muted, "font-size": 12}, refs.length ? `Dry reference comb reading: ${refs.map(r => Number(r).toFixed(1)).join(", ")}` : "No dry reference taken"));
+    y += 38;
+    for (const s of list) {
+      const mid = y + 11;
+      root.append(svg("text", {x: 28, y: mid + 4, fill: t.ink, "font-size": 12}, s.raw.spot ? "Spot " + s.raw.spot : "No spot"));
+      root.append(svg("line", {x1: D, x2: D, y1: y, y2: y + 22, stroke: t.muted}));
+      if (s.damp !== null) {
+        const bar = Math.max(DW * s.damp / 100, s.damp > 0 ? 2 : 0), r = Math.min(4, bar);
+        root.append(svg("line", {x1: D, x2: D + DW, y1: mid, y2: mid, stroke: t.grid})); // Full scale
+        if (bar) root.append(svg("path", {d: `M${D} ${y + 4}h${bar - r}q${r} 0 ${r} ${r}v${14 - 2 * r}q0 ${r} ${-r} ${r}h${r - bar}z`, fill: t.bar}));
+        root.append(svg("text", {x: D + bar + 8, y: mid + 4, fill: t.ink, "font-size": 12, stroke: t.bg, "stroke-width": 4, "paint-order": "stroke"}, `${Math.round(s.damp)}  ${LEVELS[s.level] || s.level}`));
+      } else root.append(svg("text", {x: D + 8, y: mid + 4, fill: t.bad, "font-size": 12}, `✕ No score: ${REASONS[s.raw.scan_status] || s.raw.scan_status}`));
+      for (const [x0, width, v, a, b, unit] of [[H, HW, s.humidity, 0, 100, "%"], [C, CW, s.temperature, t0, t1, "°"]]) {
+        if (v !== null) root.append(svg("line", {x1: x0, x2: x0 + width, y1: mid, y2: mid, stroke: t.grid}));
+        if (v === null) { root.append(svg("text", {x: x0, y: mid + 4, fill: t.muted, "font-size": 11}, "not measured")); continue; }
+        const px = x0 + width * (v - a) / (b - a), flip = px > x0 + width - 34;
+        root.append(svg("circle", {cx: px, cy: mid, r: 4.5, fill: t.bar, stroke: t.bg, "stroke-width": 1.5}),
+          svg("text", {x: px + (flip ? -9 : 9), y: mid + 4, "text-anchor": flip ? "end" : "start", fill: t.ink, "font-size": 11}, v.toFixed(unit === "%" ? 0 : 1) + unit));
+      }
+      hits.push({s, y});
+      y += 27;
+    }
+  }
+  footer(root, scans, t, w, h);
+  return {root, hits};
+}
+
+// --- Export: always the light version, twice the size for printing ---
+function exportChart(kind, format) {
+  const root = kind === "gas" ? gasChart(THEMES.light, 1200).root : dampChart(THEMES.light, visible().filter(s => s.kind === "scan")).root;
+  const blob = new Blob([new XMLSerializer().serializeToString(root)], {type: "image/svg+xml"}), name = `moldsense-${kind}`;
+  if (format === "svg") return save(name + ".svg", blob);
+  const url = URL.createObjectURL(blob), image = new Image();
+  image.onload = () => {
+    const canvas = el("canvas", {width: image.width * 2, height: image.height * 2});
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(b => b ? save(name + ".png", b) : say("The picture could not be made. Try SVG.", true), "image/png");
+  };
+  image.onerror = () => say("The picture could not be made. Try SVG.", true);
+  image.src = url;
+}
+const exportButtons = kind => el("span", {className: "row", style: "margin-left:auto"},
+  el("button", {onclick: () => exportChart(kind, "png")}, "Save picture"), el("button", {onclick: () => exportChart(kind, "svg")}, "Save SVG"));
+
+// --- Tooltip ---
+function tip(event, title, lines) {
+  const box = $("tip");
+  if (!title) { box.hidden = true; return; }
+  box.replaceChildren(el("b", {}, title), ...lines.map(([color, value, name]) =>
+    el("div", {}, color ? el("i", {style: "background:" + color}) : null, el("b", {}, value), el("span", {}, name))));
+  box.hidden = false;
+  const r = box.getBoundingClientRect();
+  box.style.left = Math.max(8, Math.min(event.clientX + 16, innerWidth - r.width - 8)) + "px";
+  box.style.top = Math.max(8, Math.min(event.clientY + 16, innerHeight - r.height - 8)) + "px";
+}
+
+// --- Page ---
+function visible() {
+  const b = $("fBuilding").value, r = $("fResult").value, q = $("fText").value.trim().toLowerCase();
+  return state.scans.filter(s => (!b || s.building === b)
+    && (!r || (r === "capture" ? s.kind === "capture" : s.kind === "scan" && s.ok === (r === "ok")))
+    && (!q || [s.label, s.source, note(s, "wall"), note(s, "notes"), note(s, "photo"), note(s, "date")].join(" ").toLowerCase().includes(q)));
+}
+function render() {
+  $("empty").hidden = state.scans.length > 0;
+  $("work").hidden = !state.scans.length;
+  if (!state.scans.length) return;
+  const buildings = [...new Set(state.scans.filter(s => s.building).map(s => s.building))].sort((a, b) => a - b), old = $("fBuilding").value;
+  $("fBuilding").replaceChildren(el("option", {value: ""}, "All buildings"), ...buildings.map(b => el("option", {value: b}, "Building " + b)));
+  $("fBuilding").value = buildings.includes(old) ? old : "";
+  renderList();
+  renderPane();
+}
+function renderList() {
+  const shown = visible(), scans = shown.filter(s => s.kind === "scan"), failed = scans.filter(s => !s.ok).length;
+  $("counts").replaceChildren(el("b", {}, scans.length), " scans · ", el("b", {}, scans.length - failed), " scored · ", el("b", {}, failed), " failed · ", el("b", {}, shown.length - scans.length), " captures");
+  const nodes = [];
+  let group = null;
+  for (const s of [...shown].sort((a, b) => (a.kind === "capture") - (b.kind === "capture") || a.building - b.building)) {
+    const name = s.kind === "capture" ? "Captures" : "Building " + s.building;
+    if (name !== group) nodes.push(el("div", {className: "group"}, group = name));
+    const extra = [s.damp !== null ? `${Math.round(s.damp)}/100 ${LEVELS[s.level] || s.level}` : null, s.humidity !== null ? s.humidity.toFixed(0) + "% RH" : null, note(s, "wall") || null].filter(Boolean).join(" · ");
+    nodes.push(el("div", {className: "item" + (s.id === state.open ? " open" : "")},
+      el("input", {type: "checkbox", checked: state.chosen.has(s.id), disabled: !s.cycles.length, title: s.cycles.length ? "Compare on the gas chart" : "No gas readings in this scan", ariaLabel: "Compare " + s.label,
+        onchange: e => { e.target.checked = choose(s, e.target.checked) && e.target.checked; renderPane(); }}),
+      el("button", {onclick: () => { state.open = s.id; state.tab = "detail"; renderList(); renderPane(); }}, el("b", {}, s.label),
+        el("small", {className: s.ok === false ? "fail" : ""}, result(s)), extra ? el("small", {}, extra) : null)));
+  }
+  const scroll = $("list").scrollTop;
+  $("list").replaceChildren(...(nodes.length ? nodes : [el("p", {className: "note", style: "padding:0 14px"}, "Nothing matches the filters.")]));
+  $("list").scrollTop = scroll;
+}
+function renderPane() {
+  for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === state.tab);
+  tip();
+  $("pane").replaceChildren(...{gas: gasPane, damp: dampPane, detail: detailPane}[state.tab]());
+}
+function pick(label, key, options) {
+  return el("select", {ariaLabel: label, onchange: e => { state[key] = e.target.value; renderPane(); }}, ...options.map(([v, text]) => el("option", {value: v, selected: state[key] === v}, text)));
+}
+function gasPane() {
+  const {scans, base, ratio, convert} = gasData(), t = theme(), {root, panels} = gasChart(t), out = [];
+  out.push(el("div", {className: "row"}, pick("Show as", "mode", [["ohm", "Resistance"], ["ratio", "Compared with one scan"]]),
+    ratio ? pick("Compare with", "base", scans.map(s => [s.id, short(s.label)])) : null,
+    pick("Layout", "layout", [["over", "On one chart"], ["side", "Side by side"]]),
+    el("label", {}, el("input", {type: "checkbox", checked: state.all, onchange: e => { state.all = e.target.checked; renderPane(); }}), " Show every cycle"), exportButtons("gas")));
+  out.push(el("div", {className: "row chips"}, ...scans.map(s => el("span", {className: "chip"}, el("i", {style: "background:" + t.c[state.chosen.get(s.id)]}),
+    short(s.label) + (s.gas === "COMPLETE" ? "" : " (incomplete)"), el("button", {ariaLabel: "Remove " + s.label, onclick: () => { choose(s, false); renderList(); renderPane(); }}, "✕")))));
+  const settings = new Set(scans.filter(s => s.raw).map(s => s.raw.settings_id)), profiles = new Set(scans.map(s => JSON.stringify(s.temps)));
+  if (settings.size > 1) out.push(el("p", {className: "warn"}, "These scans were made with different device settings, so compare them with care."));
+  if (profiles.size > 1) out.push(el("p", {className: "warn"}, "The heater steps differ, or a file does not state them. The same step number may not mean the same temperature."));
+  if (scans.some(s => s.raw?.warmed_up === "NO")) out.push(el("p", {className: "warn"}, "Not warmed up: " + scans.filter(s => s.raw?.warmed_up === "NO").map(s => s.label).join(", ") + ". Gas readings drift during the first 30 minutes."));
+  const show = (event, panel, i) => {
+    cross.setAttribute("d", `M${panel.x(i)} ${panel.T}V${panel.B}`);
+    const temp = panel.group[0].temps?.[i];
+    tip(event, `Step ${i}` + (temp ? ` · ${temp} °C` : ""), panel.group.map(s => {
+      const v = convert(values(s))[i];
+      return [t.c[state.chosen.get(s.id)], ratio ? v === null ? "missing" : v.toFixed(2) + "×" : ohmText(v), short(s.label)];
+    }));
+  };
+  const cross = svg("path", {stroke: t.muted, "stroke-dasharray": "3 3", fill: "none"});
+  root.append(cross);
+  for (const panel of panels) {
+    const area = svg("rect", {x: panel.L, y: panel.T, width: panel.R - panel.L, height: panel.B - panel.T, fill: "transparent", tabindex: 0, "aria-label": "Read values with the left and right arrow keys"});
+    let step = 0;
+    area.addEventListener("pointermove", e => {
+      const r = root.getBoundingClientRect(), px = (e.clientX - r.left) * root.viewBox.baseVal.width / r.width;
+      step = Math.max(0, Math.min(STEPS - 1, Math.round((px - panel.x(0)) / (panel.x(1) - panel.x(0)))));
+      show(e, panel, step);
+    });
+    const at = () => { const r = area.getBoundingClientRect(); show({clientX: r.left + r.width * step / STEPS, clientY: r.top}, panel, step); };
+    area.addEventListener("focus", at);
+    area.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); step = Math.max(0, Math.min(STEPS - 1, step + d)); at(); } });
+    for (const leave of ["pointerleave", "blur"]) area.addEventListener(leave, () => { tip(); cross.removeAttribute("d"); });
+    root.append(area);
+  }
+  out.push(el("div", {className: "chart"}, root), el("p", {className: "note"}, "Each main line is one real heater cycle. Cycles are never averaged, and a missing step leaves a gap."));
+  if (scans.length) out.push(el("details", {}, el("summary", {}, "Show the numbers"), el("div", {className: "scroll"}, el("table", {},
+    el("tr", {}, el("th", {}, "Scan"), el("th", {}, "Cycle"), ...Array.from({length: STEPS}, (_, i) => el("th", {}, "Step " + i))),
+    ...scans.map(s => el("tr", {}, el("td", {}, s.label), el("td", {}, s.cycles[s.shown]?.number ?? "–"), ...convert(values(s)).map(v => el("td", {}, ratio ? v === null ? "missing" : v.toFixed(2) + "×" : ohmText(v)))))))));
+  return out;
+}
+function dampPane() {
+  const scans = visible().filter(s => s.kind === "scan"), {root, hits} = dampChart(theme(), scans);
+  const settings = new Set(scans.map(s => s.raw.settings_id)), W = root.viewBox.baseVal.width;
+  for (const {s, y} of hits) {
+    const hit = svg("rect", {x: 16, y: y - 2, width: W - 32, height: 27, fill: "transparent", tabindex: 0, role: "button", "aria-label": `${s.label}, ${result(s)}`, style: "cursor:pointer"});
+    const open = () => { state.open = s.id; state.tab = "detail"; renderList(); renderPane(); };
+    const about = e => tip(e, s.label, [[null, result(s), ""], [null, s.raw.comb_filtered || "–", "comb now"], [null, s.raw.reference_median || "–", "dry reference"], ...(note(s, "wall") ? [[null, note(s, "wall"), "wall"]] : [])]);
+    hit.addEventListener("pointermove", about);
+    hit.addEventListener("focus", () => { const r = hit.getBoundingClientRect(); about({clientX: r.left + 120, clientY: r.bottom}); });
+    for (const leave of ["pointerleave", "blur"]) hit.addEventListener(leave, () => tip());
+    hit.addEventListener("click", open);
+    hit.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
+    root.append(hit);
+  }
+  return [el("div", {className: "row"}, el("h2", {}, "Buildings and spots"), exportButtons("damp")),
+    settings.size > 1 ? el("p", {className: "warn"}, "Some scans were made with different device settings, so their damp readings may not match.") : "",
+    el("div", {className: "chart"}, root),
+    el("p", {className: "note"}, "A damp reading compares the comb with that building's own dry reference, using provisional limits. It is not a moisture percentage. Failed scans have no score.")];
+}
+function detailPane() {
+  const s = find(state.open);
+  if (!s) return [el("p", {className: "note"}, "Choose a scan in the list.")];
+  const fact = (name, value) => el("div", {}, el("span", {}, name), el("b", {}, value));
+  const v = (x, unit = "", d = 1) => x === null || x === undefined ? "not measured" : x.toFixed(d) + unit, r = s.raw;
+  const facts = [fact("Result", result(s))];
+  if (r) facts.push(fact("Damp reading", s.damp === null ? "No score" : `${Math.round(s.damp)}/100, ${LEVELS[s.level] || s.level}`),
+    fact("Dry reference", v(num(r.reference_median))), fact("Comb during scan", v(num(r.comb_filtered))));
+  facts.push(fact("Humidity", v(s.humidity, "%")), fact("Temperature", v(s.temperature, " °C")), fact("Gas scan", s.gas === "COMPLETE" ? "Complete" : s.gas === "NONE" ? "None" : "Incomplete"));
+  if (r) facts.push(fact("Warmed up", `${r.warmed_up === "YES" ? "Yes" : "No"} (${v(num(r.warmup_minutes), " min")})`), fact("Firmware and settings", `${r.firmware_version}, ${r.settings_id}`));
+  facts.push(fact("File", s.source));
+  const field = (key, label, type, wide) => el("label", {className: wide ? "wide" : ""}, label, el(type === "area" ? "textarea" : "input", {...(type === "area" ? {rows: 3} : {type}), value: note(s, key), oninput: e => setNote(s, key, e.target.value), onchange: renderList}));
+  const list = s.cycles, sample = thin(list, 200);
+  return [el("h2", {}, s.label), el("div", {className: "facts"}, ...facts),
+    el("h3", {}, "Your notes"), el("div", {className: "form"}, field("date", "Date", "date"), field("wall", "Wall", "text"), field("photo", "Photo name", "text"), field("notes", "Notes", "area", true)),
+    el("p", {className: "note"}, s.demo ? "Notes on the example are not kept." : "Kept in this browser as you type. Use Save notes for a file you can back up."),
+    el("h3", {}, "Heater cycles"),
+    list.length ? el("div", {}, el("p", {className: "note"}, "Pick which cycle the gas chart shows." + (sample.length < list.length ? ` Listing ${sample.length} of ${list.length}, evenly spaced.` : "")),
+      el("div", {className: "scroll"}, el("table", {}, el("tr", {}, el("th", {}, "Cycle"), ...Array.from({length: STEPS}, (_, i) => el("th", {}, "Step " + i))),
+        ...sample.map(c => el("tr", {}, el("td", {}, el("label", {}, el("input", {type: "radio", name: "cycle", checked: list[s.shown] === c, onchange: () => { s.shown = list.indexOf(c); }}), " " + c.number)), ...c.ohms.map(o => el("td", {}, ohmText(o)))))))) : el("p", {className: "note"}, "This scan has no gas readings.")];
+}
+
+// --- Buttons ---
+$("open").onclick = $("open2").onclick = () => $("files").click();
+$("files").onchange = e => { openFiles([...e.target.files]).then(() => { e.target.value = ""; }); };
+$("demoButton").onclick = () => added(add("SYNTHETIC-example.csv", $("demo").textContent, true), []);
+$("paste").onclick = () => $("pasteBox").showModal();
+$("pasteClose").onclick = () => $("pasteBox").close();
+$("pasteAdd").onclick = () => {
+  $("pasteBox").close();
+  try { added(add("Pasted text", $("pasteText").value), []); $("pasteText").value = ""; } catch (e) { say(e.message, true); }
+};
+$("saveNotes").onclick = () => {
+  const demo = new Set(state.scans.filter(s => s.demo).map(s => s.id)), notes = Object.fromEntries(Object.entries(state.notes).filter(([id]) => !demo.has(id)));
+  if (!Object.keys(notes).length) return say("There are no notes to save yet.");
+  save("moldsense-notes.json", new Blob([JSON.stringify({format: "moldsense-notes", version: 1, notes}, null, 1)], {type: "application/json"}));
+  state.unsaved = false;
+};
+$("loadNotes").onclick = () => $("notesFile").click();
+$("notesFile").onchange = async e => {
+  try {
+    const loaded = readNotes(await e.target.files[0].text()), clash = Object.keys(loaded).filter(id => state.notes[id] && JSON.stringify(state.notes[id]) !== JSON.stringify(loaded[id])).length;
+    if (!clash || confirm(`${clash} scan(s) already have different notes here. Replace them with the file's notes?`)) {
+      Object.assign(state.notes, loaded);
+      store();
+      say(`Notes loaded for ${Object.keys(loaded).length} scan(s).`);
+      render();
+    }
+  } catch (err) { say("Notes: " + err.message, true); }
+  e.target.value = "";
+};
+$("table").onclick = () => {
+  const scans = visible().filter(s => s.kind === "scan"), same = scans.filter(s => s.header.join() === scans[0].header.join());
+  if (!scans.length) return say("No device scans to export.");
+  save((scans.some(s => s.demo) ? "SYNTHETIC-" : "") + "moldsense-scans-with-notes.csv", new Blob(["\uFEFF" + tableCsv(same, state.notes)], {type: "text/csv"}));
+  if (same.length < scans.length) say(`${scans.length - same.length} scan(s) use different columns and were left out.`, true);
+};
+$("theme").onclick = () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; if (state.scans.length) renderPane(); };
+for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => { state.tab = b.dataset.tab; renderPane(); };
+for (const id of ["fBuilding", "fResult", "fText"]) $(id).oninput = () => { renderList(); if (state.tab === "damp") renderPane(); };
+let depth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); depth++; document.body.classList.add("drag"); });
+addEventListener("dragleave", () => { if (!--depth) document.body.classList.remove("drag"); });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); depth = 0; document.body.classList.remove("drag"); if (e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]); });
+addEventListener("beforeunload", e => { if (state.unsaved) e.preventDefault(); });
+</script>
+</body>
+</html>

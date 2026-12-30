@@ -12,8 +12,13 @@ Firmware 1.1.0-rc1 (compiled and tested on a computer only; not yet run on a boa
 - The monitoring screen shows "SCREENING" out of 100 instead of "MOLD INDEX" with a % sign.
 - Protocol 1 gains `scan_result` and new status fields. In the HP-354 build, compensated temperature/humidity and IAQ fields are null.
 
+Gas viewer (new, `gas-viewer/index.html`): compares saved scans and `.bmerawdata` captures offline, adds notes and exports charts.
+
 Desktop:
 
+- New Scans page: imports `/ms_scans.csv` from a file or the device, compares gas steps and damp readings, keeps notes separately from the original rows and exports both.
+- New layout with a sidebar. Recording controls appear only on the pages that use them.
+- The screening index is shown out of 100 instead of with a % sign. Raw humidity and temperature are shown, and labelled, when the firmware sends no corrected values.
 - Legacy imports keep their original time shape: rows are ordered by device UTC, uptime or row index instead of all sharing the import time, so plots and time ranges work.
 - A failed legacy import is removed so it can be retried cleanly.
 - A corrupted device-log chunk now fails only the download, not the live serial connection.
