@@ -70,6 +70,7 @@ db.close()
 app = ResearchApp(qa / "data", autoconnect=False)
 app.geometry("1400x920+10+10")
 app.session = sessions[1]
+app.import_scan_file(Path(__file__).parent / "fixtures/firmware_scans.csv")
 app.refresh_sessions()
 app.select_session()
 
@@ -91,6 +92,13 @@ box = (
     app.winfo_rooty() + app.winfo_height(),
 )
 app.figure.savefig(qa / "live_chart.png", dpi=150)
+assert len(app.scan_rows) == 10, app.status.get()
+app.scan_tree.selection_set([r["_id"] for r in app.scan_rows if r["building"] == "902"])
+pump(0.2)
+app.scan_note["wall"].set("SYNTHETIC north wall")
+app.save_scan_note()
+assert app.scan_tree.set(app.scan_open, "wall") == "SYNTHETIC north wall"
+app.scan_fig.savefig(qa / "scans_chart.png", dpi=150)
 for name in app.views:
     app.tabs.select(app.views[name])
     pump(0.1)
@@ -118,6 +126,6 @@ pump(0.5)
 assert len(app.data_tree.get_children()) == 250
 app.close()
 print(
-    "PASS UI: 8 tabs, live plots, group analysis, presentation, pause-view, table pagination; synthetic report exported."
+    "PASS UI: 9 pages, spot scans, live plots, group analysis, presentation, pause-view, table pagination; synthetic report exported."
 )
 print(qa)

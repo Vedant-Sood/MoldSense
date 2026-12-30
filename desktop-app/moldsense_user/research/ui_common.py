@@ -28,9 +28,14 @@ from .migration import import_legacy
 from . import VERSION
 
 BG = "#f3f5f4"
-INK = "#253630"
-MUTED = "#64736e"
+CARD = "#ffffff"
+LINE = "#dbe2df"
+INK = "#1f2e29"
+MUTED = "#5b6a65"
 ACCENT = "#176b62"
+NAV = "#12312c"
+NAV_ACTIVE = "#1f5a51"
+FONT = "Segoe UI"
 
 
 def fmt(value, digits=2):

@@ -395,3 +395,71 @@ def longitudinal_figure(records, summaries, figure=None):
             ax.legend(fontsize=7)
     fig.suptitle("Repeated-location session means · session start time (UTC)")
     return fig, axes
+
+
+SCAN_LIMIT = 6
+# Fixed order; neighbouring colours stay distinct for colour-blind readers.
+SCAN_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17")
+
+
+def scans_figure(rows, figure=None):
+    """Ten heater steps and damp readings for up to SCAN_LIMIT saved spot scans."""
+    from . import scans as sc
+
+    fig = figure or Figure(figsize=(9, 4), dpi=110, layout="constrained")
+    fig.clear()
+    if not rows:
+        fig.text(0.5, 0.5, "Select scans to compare", ha="center", color="#64736e")
+        return fig
+    gas_ax, damp_ax = fig.subplots(1, 2, width_ratios=[3, 2])
+    every = [v for r in rows for v in sc.main_cycle(r)[1]]
+    scale, unit = gas_unit(every)
+    for row, color in zip(rows, SCAN_COLORS):
+        cycle, values = sc.main_cycle(row)
+        # NaN leaves a visible gap: a missing step is never joined up or filled in.
+        y = [v / scale if v else float("nan") for v in values]
+        label = sc.title(row) + ("" if row["gas_status"] == "COMPLETE" else " (incomplete)")
+        gas_ax.plot(range(sc.STEPS), y, color=color, lw=2, marker="o", ms=5, label=label)
+    if any(every):
+        gas_ax.set_yscale("log")
+        fig.legend(
+            *gas_ax.get_legend_handles_labels(),
+            loc="outside lower center",
+            ncol=3,
+            fontsize=8,
+            frameon=False,
+        )
+    gas_ax.set_xticks(range(sc.STEPS))
+    gas_ax.set_xlabel(
+        "Heater step\n(0 and 7–9: 320 °C, 1–3: 100 °C, 4–6: 200 °C)", fontsize=8
+    )
+    gas_ax.set_title("Raw gas resistance", fontsize=10, loc="left")
+    style_axis(gas_ax, f"{unit}, log scale")
+    places = range(len(rows))
+    for place, row, color in zip(places, rows, SCAN_COLORS):
+        index = sc.number(row, "damp_index")
+        if index is None:
+            text = "no score: " + sc.REASONS.get(
+                row["scan_status"], row["scan_status"]
+            ).removeprefix("Failed: ")
+        else:
+            damp_ax.barh(place, index, height=0.5, color=color)
+            text = f"{index:.0f} · {sc.LEVELS.get(row['damp_level'], row['damp_level'])}"
+        inside = index is not None and index > 55
+        damp_ax.text(
+            index - 2 if inside else (index or 0) + 2,
+            place,
+            text,
+            va="center",
+            ha="right" if inside else "left",
+            fontsize=8,
+            color="#14211d",
+        )
+    damp_ax.set_yticks(places, [sc.title(r) for r in rows])
+    damp_ax.set_ylim(len(rows) - 0.4, -0.6)
+    damp_ax.set_xlim(0, 100)
+    damp_ax.set_title("Damp reading (0–100)", fontsize=10, loc="left")
+    style_axis(damp_ax, "")
+    damp_ax.grid(axis="y", visible=False)
+    damp_ax.set_xlabel("Compared with dry reference.\nProvisional, not a mould result.", fontsize=8)
+    return fig

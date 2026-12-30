@@ -541,9 +541,7 @@ class Actions:
             self.plot_controls.pack_forget()
             self.toolbar.pack_forget()
             self.tabs.select(self.views["Live"])
-            for name in self.views:
-                if name != "Live":
-                    self.tabs.hide(self.views[name])
+            self.nav.pack_forget()
             self.bind("<Escape>", lambda e: self.toggle_presentation())
             self.status.set(
                 "Presentation mode. Esc restores controls. Acquisition continues."
@@ -552,10 +550,17 @@ class Actions:
             self.controls.pack(fill="x", before=self.select_bar)
             self.plot_controls.pack(fill="x", before=self.canvas.get_tk_widget())
             self.toolbar.pack(fill="x")
-            for name in self.views:
-                self.tabs.add(self.views[name], text=name)
+            self.nav.pack(side="left", fill="y", before=self.winfo_children()[1])
 
     def tab_changed(self):
+        page = self.tabs.tab(self.tabs.select(), "text")
+        self.page_title.set(page)
+        for name, button in self.nav_buttons.items():
+            button.configure(bg=NAV_ACTIVE if name == page else NAV)
+        if page in ("Scans", "Device", "Settings"):
+            self.session_area.pack_forget()
+        else:
+            self.session_area.pack(fill="x", before=self.tabs)
         if self.tabs.select() == str(self.views["Data"]):
             self.load_table()
         elif self.tabs.select() == str(self.views["Device"]):

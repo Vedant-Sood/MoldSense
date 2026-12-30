@@ -166,6 +166,12 @@ class Charts:
             self.tabs.select(self.views["Data"])
             self.show_reading(row)
 
+    @staticmethod
+    def air_value(packet, key):
+        """The corrected value, or the raw sensor value when the firmware sends no other."""
+        value = packet.get(key)
+        return packet.get("raw_" + key) if value is None else value
+
     def update_cards(self):
         row = self.current_rows[-1] if self.current_rows else {}
         field = self.wall_field.get()
@@ -202,13 +208,22 @@ class Charts:
         self.evidence.set(
             "Screening index "
             + fmt(packet.get("mold_probability"))
-            + "% | Confidence "
+            + "/100 (unvalidated) | Confidence "
             + fmt(packet.get("confidence"))
             + "% | "
             + str(packet.get("risk_level", "UNKNOWN"))
             + " | RH "
-            + fmt(packet.get("humidity_percent"))
-            + "% | Contributions: wall +"
+            + fmt(self.air_value(packet, "humidity_percent"))
+            + "% | Temp "
+            + fmt(self.air_value(packet, "temperature_c"))
+            + " °C"
+            + (
+                " (raw, not heat-corrected)"
+                if packet.get("humidity_percent") is None
+                and packet.get("raw_humidity_percent") is not None
+                else ""
+            )
+            + " | Contributions: wall +"
             + fmt(packet.get("wall_contribution"))
             + ", environment +"
             + fmt(packet.get("environment_contribution"))

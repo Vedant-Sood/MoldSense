@@ -10,13 +10,32 @@ class Layout:
         style.configure(".", font=("Segoe UI", 10))
         style.configure("TFrame", background=BG)
         style.configure("TLabel", background=BG, foreground=INK)
-        style.configure("TButton", padding=7)
-        style.configure("Treeview", rowheight=26, font=("Segoe UI", 9))
-        style.configure("Treeview.Heading", font=("Segoe UI Semibold", 9))
-        style.configure("TNotebook.Tab", padding=(12, 8))
+        style.configure("Head.TLabel", font=("Segoe UI Semibold", 13))
+        style.configure("TButton", padding=(11, 6), background=CARD, foreground=INK)
+        style.configure("TButton", bordercolor=LINE, lightcolor=CARD, darkcolor=CARD)
+        style.map("TButton", background=[("active", "#e6eeeb")])
+        style.configure("Primary.TButton", background=ACCENT, foreground="white")
+        style.configure("Primary.TButton", lightcolor=ACCENT, darkcolor=ACCENT)
+        style.map("Primary.TButton", background=[("active", NAV_ACTIVE)])
+        style.configure("TCheckbutton", background=BG, foreground=INK)
+        style.configure("TCombobox", padding=4)
+        style.map("TCombobox", fieldbackground=[("readonly", CARD)])
+        style.configure("Treeview", rowheight=28, font=("Segoe UI", 9))
+        style.configure("Treeview", background=CARD, fieldbackground=CARD, borderwidth=0)
+        style.map(
+            "Treeview",
+            background=[("selected", "#cfe5df")],
+            foreground=[("selected", INK)],
+        )
+        style.configure("Treeview.Heading", font=("Segoe UI Semibold", 9), padding=6)
+        style.configure("Treeview.Heading", background="#e8eeeb", relief="flat")
+        # The sidebar replaces the notebook's own tab strip.
+        style.layout("Pages.TNotebook.Tab", [])
+        style.configure("Pages.TNotebook", background=BG, borderwidth=0)
+        style.configure("Pages.TNotebook", bordercolor=BG, lightcolor=BG, darkcolor=BG)
 
-    def button(self, parent, label, command):
-        button = ttk.Button(parent, text=label, command=command)
+    def button(self, parent, label, command, style="TButton"):
+        button = ttk.Button(parent, text=label, command=command, style=style)
         button.pack(side="left", padx=3, pady=3)
         return button
 
@@ -41,15 +60,27 @@ class Layout:
         widget.configure(state="disabled")
 
     def _shell(self):
-        top = ttk.Frame(self, padding=(18, 12))
+        self.nav = tk.Frame(self, bg=NAV, width=176)
+        self.nav.pack(side="left", fill="y")
+        self.nav.pack_propagate(False)
+        tk.Label(
+            self.nav, text="MoldSense", bg=NAV, fg="white", font=("Segoe UI Semibold", 17)
+        ).pack(anchor="w", padx=18, pady=(18, 0))
+        tk.Label(
+            self.nav, text="Damp screener\nUnvalidated prototype", bg=NAV, fg="#a9c5be",
+            font=("Segoe UI", 9), justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 16))
+        top = ttk.Frame(self, padding=(18, 12, 18, 6))
         top.pack(fill="x")
-        ttk.Label(top, text="MOLDSENSE", font=("Segoe UI Semibold", 20)).pack(
-            side="left"
-        )
-        ttk.Label(top, text="  RESEARCH WORKSPACE", foreground=MUTED).pack(side="left")
+        self.page_title = tk.StringVar(value="Scans")
+        ttk.Label(
+            top, textvariable=self.page_title, font=("Segoe UI Semibold", 18)
+        ).pack(side="left")
         self.connection = tk.StringVar(value="Searching for MoldSense…")
         ttk.Label(top, textvariable=self.connection).pack(side="right")
-        self.controls = ttk.Frame(self, padding=(14, 0))
+        # Recording controls: shown only on the pages that work with live sessions.
+        self.session_area = ttk.Frame(self)
+        self.controls = ttk.Frame(self.session_area, padding=(14, 0))
         self.controls.pack(fill="x")
         for label, action in [
             ("New session", self.new_session),
@@ -61,7 +92,7 @@ class Layout:
             ("Presentation", self.toggle_presentation),
         ]:
             self.button(self.controls, label, action)
-        self.select_bar = ttk.Frame(self, padding=(18, 6))
+        self.select_bar = ttk.Frame(self.session_area, padding=(18, 6))
         self.select_bar.pack(fill="x")
         ttk.Label(self.select_bar, text="Session").pack(side="left")
         self.session_var = tk.StringVar()
@@ -76,10 +107,11 @@ class Layout:
             textvariable=self.record_state,
             font=("Segoe UI Semibold", 10),
         ).pack(side="right")
-        self.tabs = ttk.Notebook(self)
-        self.tabs.pack(fill="both", expand=True, padx=14, pady=6)
+        self.tabs = ttk.Notebook(self, style="Pages.TNotebook")
         self.views = {}
+        self.nav_buttons = {}
         for name in (
+            "Scans",
             "Live",
             "Experiments",
             "Analysis",
@@ -92,6 +124,25 @@ class Layout:
             frame = ttk.Frame(self.tabs, padding=10)
             self.tabs.add(frame, text=name)
             self.views[name] = frame
+            button = tk.Button(
+                self.nav,
+                text=name,
+                command=lambda page=frame: self.tabs.select(page),
+                anchor="w",
+                bd=0,
+                highlightthickness=0,
+                padx=18,
+                pady=9,
+                bg=NAV,
+                fg="white",
+                activebackground=NAV_ACTIVE,
+                activeforeground="white",
+                font=("Segoe UI", 11),
+            )
+            button.pack(fill="x")
+            self.nav_buttons[name] = button
+        self.status = tk.StringVar(value="Ready. Raw data stays local.")
+        self._scans()
         self._live()
         self._experiments()
         self._analysis()
@@ -100,8 +151,10 @@ class Layout:
         self._device()
         self._reports()
         self._settings()
-        self.status = tk.StringVar(value="Ready. Raw data stays local.")
-        ttk.Label(self, textvariable=self.status, padding=(18, 8)).pack(fill="x")
+        ttk.Label(self, textvariable=self.status, padding=(18, 8)).pack(
+            side="bottom", fill="x"
+        )
+        self.tabs.pack(fill="both", expand=True, padx=14, pady=6)
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.tab_changed())
 
     def _live(self):
@@ -396,6 +449,6 @@ class Layout:
         self.write_text(
             self.settings_text,
             json.dumps(self.settings, indent=2)
-            + "\n\nBSEC controls heater scheduling. Telemetry interval controls snapshots.\nLegacy dashboard: --legacy. No Startup registration.\nDatabase: "
+            + "\n\nThe firmware controls heater scheduling. Telemetry interval controls snapshots.\nLegacy dashboard: --legacy. No Startup registration.\nDatabase: "
             + str(self.db.path),
         )

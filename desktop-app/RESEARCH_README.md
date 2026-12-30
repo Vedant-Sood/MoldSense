@@ -36,6 +36,7 @@ Connect an ESP32 running `../firmware/esp32/MoldSense` protocol 1. The old logge
 
 ## Views and analysis
 
+- **Scans:** spot scans saved by the device. **Import scan file** opens `ms_scans.csv` or a pasted `EXPORT_SCANS` text file; **Download from device** fetches it over USB and leaves the device copy alone. Importing a later export adds only the new rows. Select up to six scans to compare their ten heater steps and damp readings. Date, wall, photo name and notes are stored apart from the original row. Failed scans show the reason and no score.
 - **Live:** large wall/gas values, synchronized time axes, raw/filtered/index selector, dry baseline, exact session mean, 30-observation rolling mean, optional control/range mean and relative wall alert. Gas card and plot use the selected heater step. The viewport is reduced for rendering; stored readings are not reduced.
 - **Experiments:** sessions, independently assigned labels, repeated locations and legacy imports. Select several rows before Analysis to compare groups. Labels never derive from a model score.
 - **Analysis:** paired scatter, normalized wall/gas traces, full-data histograms/box plots, repeated-session means, descriptive statistics, Pearson and Spearman correlation. Select a control and heater step; Analyze selection applies current quality settings. The longitudinal view sorts by session start date and separates locations/materials into distinct traces; match experimental conditions before interpreting a trend.

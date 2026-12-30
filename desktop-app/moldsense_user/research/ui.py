@@ -4,9 +4,10 @@ from .ui_common import *
 from .ui_layout import Layout
 from .ui_actions import Actions
 from .ui_charts import Charts
+from .ui_scans import Scans
 
 
-class ResearchApp(Layout, Actions, Charts, tk.Tk):
+class ResearchApp(Layout, Actions, Charts, Scans, tk.Tk):
     def __init__(self, root=None, autoconnect=True):
         super().__init__()
         self.title("MoldSense · Research instrument")
@@ -118,9 +119,9 @@ class ResearchApp(Layout, Actions, Charts, tk.Tk):
                     kind.upper() + ": " + str(payload.get("reason", payload))
                 )
             elif kind == "log_complete":
-                self.status.set(
-                    "Verified device log: " + str(payload.get("desktop_file"))
-                )
+                path = payload.get("desktop_file")
+                if not self.scan_download_done(path):
+                    self.status.set("Verified device log: " + str(path))
             elif kind == "command_ack":
                 req = payload.get("request_id")
                 command = self.pending.pop(req, None)

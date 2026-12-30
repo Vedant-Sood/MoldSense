@@ -14,9 +14,9 @@ Run source UI smoke testing from the project root:
 .\.venv\Scripts\python.exe tests/ui_smoke.py
 ```
 
-This uses only synthetic data with `autoconnect=False`, opens all eight views, draws live/scatter/normalized/histogram/box/longitudinal plots, exercises presentation and view pause, checks table pagination, then closes the app. It creates visibly labelled synthetic QA artifacts under `../outputs/moldsense_research_qa`. Figure exports were visually inspected; the UI check is a functional layout/rendering smoke test, not a pixel-perfect inspection of every Windows theme/resolution.
+This uses only synthetic data with `autoconnect=False`, opens all nine views, draws live/scatter/normalized/histogram/box/longitudinal plots, exercises presentation and view pause, checks table pagination, then closes the app. It creates visibly labelled synthetic QA artifacts under `../outputs/moldsense_research_qa`. Figure exports were visually inspected; the UI check is a functional layout/rendering smoke test, not a pixel-perfect inspection of every Windows theme/resolution.
 
-The launcher also accepts `--self-test <result.json>` for an offline installation check. It constructs the eight-view UI, draws Matplotlib, checks numerical dependencies/SQLite lifecycle, and explicitly confirms that no serial worker exists. The packaged Windows EXE passed this self-test on the development machine; its JSON result is included in release evidence. Repeat it on a clean destination machine before connecting an instrument. A successful source test does not by itself establish that every frozen dependency was bundled correctly.
+The launcher also accepts `--self-test <result.json>` for an offline installation check. It constructs the nine-view UI, draws Matplotlib, checks numerical dependencies/SQLite lifecycle, and explicitly confirms that no serial worker exists. The packaged Windows EXE passed this self-test on the development machine; its JSON result is included in release evidence. Repeat it on a clean destination machine before connecting an instrument. A successful source test does not by itself establish that every frozen dependency was bundled correctly.
 
 ## Scale test
 

@@ -24,7 +24,7 @@ def self_test(result_path):
             axes[1].plot([0, 1], [400000, 410000])
             app.canvas.draw()
             app.update()
-            assert len(app.views) == 8
+            assert len(app.views) == 9
             assert describe([1, 2, 3])["mean"] == 2
             assert not app.acq.connected and app.acq.thread is None
             app.close()
@@ -33,7 +33,7 @@ def self_test(result_path):
                 {
                     "status": "PASS",
                     "checks": [
-                        "Tk eight views",
+                        "Tk nine views",
                         "Matplotlib rendering",
                         "SciPy/NumPy imports and statistics",
                         "SQLite lifecycle",
